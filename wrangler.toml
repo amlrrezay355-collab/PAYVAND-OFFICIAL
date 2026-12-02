@@ -1,4 +1,3 @@
-
 name = "payvand-official"
 main = "src/index.js"
 compatibility_date = "2026-12-02"
@@ -10,4 +9,4 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "payvand-db"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "215e7fb6-946e-4d62-80c6-23673f1f0d92"
