@@ -1,9 +1,15 @@
 export default {
   async fetch(request, env) {
-    return new Response("PAYVAND - پیوند با موفقیت راه‌اندازی شد!", {
-      headers: {
-        "content-type": "text/plain; charset=UTF-8"
-      }
-    });
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/health") {
+      return Response.json({
+        success: true,
+        app: "PAYVAND",
+        message: "سرور پیوند فعال است"
+      });
+    }
+
+    return env.ASSETS.fetch(request);
   }
 };
