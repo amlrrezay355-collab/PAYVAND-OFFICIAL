@@ -8,145 +8,75 @@
 <title>پیوند | سامانه هوشمند آموزشی</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
-
 :root{
  --bg:#081327;--panel:#101f39;--panel2:#142844;
  --blue:#398bff;--cyan:#25d6ce;--text:#f4f8ff;
  --muted:#9aabc4;--line:#243956;
 }
 *{box-sizing:border-box}
-body{
- margin:0;background:var(--bg);color:var(--text);
- font-family:'Vazirmatn',Tahoma,sans-serif;
- min-height:100vh;
-}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Vazirmatn',Tahoma,sans-serif;min-height:100vh}
 button,input{font:inherit}
 button{cursor:pointer}
-.nav{
- height:78px;display:flex;align-items:center;
- justify-content:space-between;padding:0 7%;
- border-bottom:1px solid var(--line);
- background:#09162bee;position:sticky;top:0;z-index:5;
- backdrop-filter:blur(15px)
-}
+.nav{height:78px;display:flex;align-items:center;justify-content:space-between;padding:0 7%;border-bottom:1px solid var(--line);background:#09162bee;position:sticky;top:0;z-index:5;backdrop-filter:blur(15px)}
 .brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:800}
-.logo{
- width:43px;height:43px;border-radius:14px;
- background:linear-gradient(135deg,var(--blue),var(--cyan));
- display:grid;place-items:center;font-size:25px;color:#07162a
-}
+.logo{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:grid;place-items:center;font-size:25px;color:#07162a}
 .brand small{display:block;color:var(--muted);font-size:10px;font-weight:400}
 .nav-actions{display:flex;gap:12px}
-.btn{
- border:0;border-radius:12px;padding:12px 23px;
- font-weight:700;transition:.2s
-}
+.btn{border:0;border-radius:12px;padding:12px 23px;font-weight:700;transition:.2s}
 .btn:hover{transform:translateY(-2px);filter:brightness(1.12)}
+.btn:disabled{opacity:.6;cursor:wait;transform:none}
 .primary{background:linear-gradient(110deg,var(--blue),#2874df);color:white}
 .secondary{background:#172a46;color:white;border:1px solid #345070}
-.hero{
- max-width:1200px;margin:auto;padding:85px 7% 75px;
- display:grid;grid-template-columns:1.1fr .9fr;
- gap:45px;align-items:center
-}
-.tag{
- display:inline-flex;align-items:center;gap:8px;
- color:var(--cyan);background:#12333d;padding:8px 14px;
- border:1px solid #1b555a;border-radius:30px;font-size:12px
-}
+.hero{max-width:1200px;margin:auto;padding:85px 7% 75px;display:grid;grid-template-columns:1.1fr .9fr;gap:45px;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:8px;color:var(--cyan);background:#12333d;padding:8px 14px;border:1px solid #1b555a;border-radius:30px;font-size:12px}
 h1{font-size:48px;line-height:1.6;margin:22px 0}
-h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);
- -webkit-background-clip:text;color:transparent}
+h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-clip:text;color:transparent}
 .hero p{color:var(--muted);line-height:2.3;font-size:15px;max-width:550px}
 .hero-buttons{display:flex;gap:12px;margin-top:30px;flex-wrap:wrap}
-.preview{
- background:linear-gradient(145deg,#172e4d,#0d1d35);
- border:1px solid #2b4565;border-radius:25px;padding:22px;
- box-shadow:0 25px 80px #0006;transform:rotate(-1deg)
-}
+.preview{background:linear-gradient(145deg,#172e4d,#0d1d35);border:1px solid #2b4565;border-radius:25px;padding:22px;box-shadow:0 25px 80px #0006;transform:rotate(-1deg)}
 .preview-top{display:flex;justify-content:space-between;align-items:center}
 .online{color:var(--cyan);font-size:11px}
 .preview-title{font-size:19px;font-weight:700;margin:24px 0}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.stat{
- background:#1b3555;border:1px solid #345070;
- padding:17px;border-radius:16px
-}
+.stat{background:#1b3555;border:1px solid #345070;padding:17px;border-radius:16px}
 .stat b{font-size:24px;display:block;color:#62b7ff}
 .stat span{font-size:11px;color:var(--muted)}
-.message{
- margin-top:17px;background:#1a3453;border-radius:14px;
- padding:14px;display:flex;gap:12px;align-items:center
-}
+.message{margin-top:17px;background:#1a3453;border-radius:14px;padding:14px;display:flex;gap:12px;align-items:center}
 .message-icon{background:#225c72;padding:12px;border-radius:12px}
 .message small{color:var(--muted);display:block;margin-top:4px}
 .section{padding:55px 7%;max-width:1200px;margin:auto}
 .section-title{text-align:center;font-size:28px;margin-bottom:12px}
 .section-desc{text-align:center;color:var(--muted);margin-bottom:35px}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.feature{
- background:var(--panel);border:1px solid var(--line);
- border-radius:19px;padding:25px;transition:.2s
-}
+.feature{background:var(--panel);border:1px solid var(--line);border-radius:19px;padding:25px;transition:.2s}
 .feature:hover{transform:translateY(-5px);border-color:#398bff}
 .feature-icon{font-size:27px;margin-bottom:15px}
 .feature h3{font-size:16px}
 .feature p{font-size:13px;color:var(--muted);line-height:2}
-.footer{
- border-top:1px solid var(--line);padding:30px 7%;
- text-align:center;color:var(--muted);font-size:12px;margin-top:60px
-}
-.modal{
- display:none;position:fixed;inset:0;background:#020916d9;
- z-index:20;align-items:center;justify-content:center;padding:18px;
- backdrop-filter:blur(8px)
-}
+.footer{border-top:1px solid var(--line);padding:30px 7%;text-align:center;color:var(--muted);font-size:12px;margin-top:60px}
+.modal{display:none;position:fixed;inset:0;background:#020916d9;z-index:20;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(8px)}
 .modal.show{display:flex}
-.auth{
- width:100%;max-width:420px;background:#10213b;
- border:1px solid #345070;border-radius:23px;padding:30px;
- box-shadow:0 20px 70px #0009
-}
+.auth{width:100%;max-width:420px;background:#10213b;border:1px solid #345070;border-radius:23px;padding:30px;box-shadow:0 20px 70px #0009;max-height:90vh;overflow-y:auto}
 .auth-head{text-align:center;margin-bottom:25px}
 .auth-head .logo{margin:auto}
 .auth-head h2{margin-bottom:5px}
 .auth-head p{color:var(--muted);font-size:12px}
 .field{margin:15px 0}
 .field label{display:block;font-size:12px;margin-bottom:8px;color:#c5d4e8}
-.field input{
- width:100%;padding:13px 14px;border-radius:11px;
- border:1px solid #345070;background:#09172d;color:white;
- outline:none
-}
+.field input{width:100%;padding:13px 14px;border-radius:11px;border:1px solid #345070;background:#09172d;color:white;outline:none}
 .field input:focus{border-color:var(--cyan)}
 .full{width:100%;margin-top:12px}
 .switch{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 .switch a{color:var(--cyan);cursor:pointer}
-.close{
- float:left;border:0;background:#203653;color:white;
- width:32px;height:32px;border-radius:9px
-}
-.notice{font-size:12px;margin-top:15px;text-align:center;line-height:1.9}
+.close{float:left;border:0;background:#203653;color:white;width:32px;height:32px;border-radius:9px}
+.notice{font-size:12px;margin-top:15px;text-align:center;line-height:1.9;overflow-wrap:anywhere}
 .error{color:#ff8585}.success{color:#65e8c5}
 .dashboard{display:none;min-height:100vh}
 .dash-head{padding:20px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
 .dash-content{max-width:1100px;margin:50px auto;padding:20px}
 .dash-card{background:var(--panel);padding:30px;border-radius:20px;border:1px solid var(--line)}
-@media(max-width:800px){
- .hero{grid-template-columns:1fr;padding-top:55px}
- h1{font-size:36px}
- .features{grid-template-columns:1fr 1fr}
- .preview{max-width:550px}
-}
-@media(max-width:520px){
- .nav{padding:0 5%;height:68px}
- .brand{font-size:19px}
- .nav-actions .secondary{display:none}
- .hero{padding:45px 6%}
- h1{font-size:31px}
- .features{grid-template-columns:1fr}
- .hero p{font-size:13px}
-}
+@media(max-width:800px){.hero{grid-template-columns:1fr;padding-top:55px}h1{font-size:36px}.features{grid-template-columns:1fr 1fr}.preview{max-width:550px}}
+@media(max-width:520px){.nav{padding:0 5%;height:68px}.brand{font-size:19px}.nav-actions .secondary{display:none}.hero{padding:45px 6%}h1{font-size:31px}.features{grid-template-columns:1fr}.hero p{font-size:13px}}
 </style>
 </head>
 <body>
@@ -168,20 +98,14 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);
  <div>
   <div class="tag">✦ نسل تازه ارتباط و آموزش</div>
   <h1>مدرسه‌ای هوشمند،<br><span>ارتباطی بی‌مرز</span></h1>
-  <p>
-   پیوند فضایی یکپارچه برای یادگیری، ارتباط و همکاری است.
-   از کلاس آنلاین و پیام‌رسانی تا تکالیف و آزمون‌ها؛
-   همه چیز در یک محیط حرفه‌ای و ساده.
-  </p>
+  <p>پیوند فضایی یکپارچه برای یادگیری، ارتباط و همکاری است. از کلاس آنلاین و پیام‌رسانی تا تکالیف و آزمون‌ها؛ همه چیز در یک محیط حرفه‌ای و ساده.</p>
   <div class="hero-buttons">
    <button class="btn primary" onclick="openAuth('register')">شروع رایگان ←</button>
    <button class="btn secondary" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">آشنایی با امکانات</button>
   </div>
  </div>
  <div class="preview">
-  <div class="preview-top">
-   <b>نمای کلی پیوند</b><span class="online">● محیط آموزشی</span>
-  </div>
+  <div class="preview-top"><b>نمای کلی پیوند</b><span class="online">● محیط آموزشی</span></div>
   <div class="preview-title">همه چیز برای یادگیری آماده است</div>
   <div class="stats">
    <div class="stat"><b>۰</b><span>کلاس‌های من</span></div>
@@ -189,14 +113,8 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);
    <div class="stat"><b>۰</b><span>تکالیف فعال</span></div>
    <div class="stat"><b>۰</b><span>آزمون‌ها</span></div>
   </div>
-  <div class="message">
-   <div class="message-icon">📚</div>
-   <div><b>یادگیری هوشمند</b><small>مسیر پیشرفتت را بساز</small></div>
-  </div>
-  <div class="message">
-   <div class="message-icon">🎥</div>
-   <div><b>کلاس آنلاین</b><small>ارتباط با معلم و هم‌کلاسی‌ها</small></div>
-  </div>
+  <div class="message"><div class="message-icon">📚</div><div><b>یادگیری هوشمند</b><small>مسیر پیشرفتت را بساز</small></div></div>
+  <div class="message"><div class="message-icon">🎥</div><div><b>کلاس آنلاین</b><small>ارتباط با معلم و هم‌کلاسی‌ها</small></div></div>
  </div>
 </section>
 
@@ -259,90 +177,118 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);
    <button class="btn primary full" id="submitBtn" type="submit">ورود</button>
    <div class="notice" id="notice" aria-live="polite"></div>
   </form>
-  <div class="switch" id="switchText">
-   حساب نداری؟ <a onclick="openAuth('register')">ثبت‌نام کن</a>
-  </div>
+  <div class="switch" id="switchText"></div>
  </div>
 </div>
 
 <script>
+"use strict";
+
 const $ = id => document.getElementById(id);
 let authMode = "login";
 
 function openAuth(mode){
- authMode=mode;
+ authMode = mode;
  $("authModal").classList.add("show");
- $("notice").textContent="";
- $("notice").className="notice";
- const isRegister=mode==="register";
- $("authTitle").textContent=isRegister?"ساخت حساب پیوند":"ورود به پیوند";
- $("authSubtitle").textContent=isRegister?"به خانواده پیوند بپیوند":"به حساب خود وارد شو";
- $("nameField").style.display=isRegister?"block":"none";
- $("phoneField").style.display=isRegister?"block":"none";
- $("fullName").required=isRegister;
- $("password").autocomplete=isRegister?"new-password":"current-password";
- $("submitBtn").textContent=isRegister?"ایجاد حساب":"ورود";
- $("switchText").innerHTML=isRegister
- ? 'قبلاً حساب ساخته‌ای؟ <a onclick="openAuth(\\'login\\')">وارد شو</a>'
- : 'حساب نداری؟ <a onclick="openAuth(\\'register\\')">ثبت‌نام کن</a>';
+ $("notice").textContent = "";
+ $("notice").className = "notice";
+
+ const isRegister = mode === "register";
+
+ $("authTitle").textContent = isRegister ? "ساخت حساب پیوند" : "ورود به پیوند";
+ $("authSubtitle").textContent = isRegister ? "به خانواده پیوند بپیوند" : "به حساب خود وارد شو";
+ $("nameField").style.display = isRegister ? "block" : "none";
+ $("phoneField").style.display = isRegister ? "block" : "none";
+ $("fullName").required = isRegister;
+ $("password").autocomplete = isRegister ? "new-password" : "current-password";
+ $("submitBtn").textContent = isRegister ? "ایجاد حساب" : "ورود";
+
+ if(isRegister){
+  $("switchText").innerHTML = `قبلاً حساب ساخته‌ای؟ <a onclick="openAuth('login')">وارد شو</a>`;
+ }else{
+  $("switchText").innerHTML = `حساب نداری؟ <a onclick="openAuth('register')">ثبت‌نام کن</a>`;
+ }
 }
-function closeAuth(){$("authModal").classList.remove("show")}
+
+function closeAuth(){
+ $("authModal").classList.remove("show");
+}
 
 async function api(path,data){
- const response=await fetch("/api/"+path,{
+ const response = await fetch("/api/" + path,{
   method:"POST",
   headers:{"Content-Type":"application/json"},
   credentials:"same-origin",
   body:JSON.stringify(data)
  });
- const result=await response.json();
- if(!response.ok)throw new Error(result.message||"خطایی رخ داد");
+
+ let result;
+ try{
+  result = await response.json();
+ }catch{
+  throw new Error("پاسخ سرور قابل خواندن نیست. دوباره تلاش کن.");
+ }
+
+ if(!response.ok){
+  throw new Error(result.message || result.error || "خطایی در ارتباط با سرور رخ داد.");
+ }
+
  return result;
 }
 
 $("authForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const button=$("submitBtn");
- button.disabled=true;
- button.textContent="لطفاً صبر کن...";
- $("notice").textContent="";
- $("notice").className="notice";
+
+ const button = $("submitBtn");
+ button.disabled = true;
+ button.textContent = "لطفاً صبر کن...";
+ $("notice").textContent = "";
+ $("notice").className = "notice";
+
  try{
-  const username=$("username").value.trim();
-  const password=$("password").value;
-  let result;
-  if(authMode==="register"){
-   result=await api("register",{
+  const username = $("username").value.trim();
+  const password = $("password").value;
+
+  if(authMode === "register"){
+   await api("register",{
     fullName:$("fullName").value.trim(),
-    username,
+    username:username,
     phone:$("phone").value.trim(),
-    password
+    password:password
    });
-   $("notice").textContent="حساب ساخته شد؛ اکنون وارد شو.";
-   $("notice").className="notice success";
+
    openAuth("login");
-   $("username").value=username;
-   $("notice").textContent="ثبت‌نام موفق بود؛ اکنون وارد حساب شو.";
-   $("notice").className="notice success";
+   $("username").value = username;
+   $("password").value = "";
+   $("notice").textContent = "ثبت‌نام موفق بود؛ اکنون با نام کاربری و رمز خود وارد شو.";
+   $("notice").className = "notice success";
+
   }else{
-   result=await api("login",{username,password});
+   const result = await api("login",{username,password});
+
+   if(!result.user){
+    throw new Error("ورود انجام شد اما اطلاعات حساب از سرور دریافت نشد.");
+   }
+
    showDashboard(result.user);
   }
+
  }catch(error){
-  $("notice").textContent=error.message;
-  $("notice").className="notice error";
+  $("notice").textContent = error.message || "خطای ناشناخته";
+  $("notice").className = "notice error";
  }finally{
-  button.disabled=false;
-  button.textContent=authMode==="register"?"ایجاد حساب":"ورود";
+  button.disabled = false;
+  button.textContent = authMode === "register" ? "ایجاد حساب" : "ورود";
  }
 });
 
 function showDashboard(user){
  closeAuth();
- $("home").style.display="none";
- $("dashboard").style.display="block";
- $("welcome").textContent="سلام "+user.fullName+"، خوش آمدی!";
- const roles={
+ $("home").style.display = "none";
+ $("dashboard").style.display = "block";
+ $("welcome").textContent = "سلام " + user.fullName + "، خوش آمدی!";
+
+ const roles = {
   student:"دانش‌آموز",
   teacher:"معلم",
   admin:"مدیر کل",
@@ -350,27 +296,36 @@ function showDashboard(user){
   school_admin:"مدیر مدرسه",
   parent:"والد"
  };
- $("userRole").textContent="نقش حساب: "+(roles[user.role]||user.role);
+
+ $("userRole").textContent = "نقش حساب: " + (roles[user.role] || user.role || "کاربر");
 }
 
 async function logout(){
  try{
-  await fetch("/api/logout",{method:"POST",credentials:"same-origin"});
+  await fetch("/api/logout",{
+   method:"POST",
+   credentials:"same-origin"
+  });
  }finally{
-  $("dashboard").style.display="none";
-  $("home").style.display="block";
+  $("dashboard").style.display = "none";
+  $("home").style.display = "block";
  }
 }
 
 async function restoreSession(){
  try{
-  const response=await fetch("/api/me",{credentials:"same-origin"});
+  const response = await fetch("/api/me",{credentials:"same-origin"});
   if(response.ok){
-   const data=await response.json();
-   if(data.success)showDashboard(data.user);
+   const data = await response.json();
+   if(data.success && data.user){
+    showDashboard(data.user);
+   }
   }
- }catch(error){}
+ }catch(error){
+  console.log("Session restore failed");
+ }
 }
+
 restoreSession();
 </script>
 </body>
