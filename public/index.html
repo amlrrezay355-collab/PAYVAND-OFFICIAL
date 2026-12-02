@@ -4,343 +4,374 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#101b35">
-<title>پیوند | سامانه هوشمند آموزش و ارتباط</title>
+<meta name="theme-color" content="#09152c">
+<title>پیوند | سامانه هوشمند آموزشی</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
 
 :root{
- --bg:#f3f6fc;--panel:#fff;--text:#17233d;--muted:#8290a8;
- --primary:#315efb;--primary2:#2148d8;--line:#e9edf5;
- --nav:#101b35;--green:#16b887;--orange:#f5a623;
- --shadow:0 12px 35px rgba(25,45,90,.07);
+ --bg:#081327;--panel:#101f39;--panel2:#142844;
+ --blue:#398bff;--cyan:#25d6ce;--text:#f4f8ff;
+ --muted:#9aabc4;--line:#243956;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:'Vazirmatn',Tahoma,sans-serif}
-button,input,textarea{font:inherit}
+body{
+ margin:0;background:var(--bg);color:var(--text);
+ font-family:'Vazirmatn',Tahoma,sans-serif;
+ min-height:100vh;
+}
+button,input{font:inherit}
 button{cursor:pointer}
-.app{min-height:100vh;display:flex}
-.sidebar{
- width:260px;background:var(--nav);color:white;padding:25px 17px;
- display:flex;flex-direction:column;position:fixed;right:0;top:0;bottom:0;z-index:10;
+.nav{
+ height:78px;display:flex;align-items:center;
+ justify-content:space-between;padding:0 7%;
+ border-bottom:1px solid var(--line);
+ background:#09162bee;position:sticky;top:0;z-index:5;
+ backdrop-filter:blur(15px)
 }
-.brand{display:flex;align-items:center;gap:12px;padding:5px 10px 30px}
-.logo{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,#4c80ff,#20c5c0);display:grid;place-items:center;font-size:23px;font-weight:800}
-.brand strong{font-size:21px;letter-spacing:-1px}
-.brand small{display:block;color:#9eacc9;font-size:10px}
-.nav-title{font-size:11px;color:#7788aa;padding:13px 12px 8px}
-.nav-item{
- width:100%;border:0;background:transparent;color:#aab7d1;
- padding:12px 14px;border-radius:12px;text-align:right;display:flex;align-items:center;gap:12px;
- margin:3px 0;font-size:13px;transition:.2s
+.brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:800}
+.logo{
+ width:43px;height:43px;border-radius:14px;
+ background:linear-gradient(135deg,var(--blue),var(--cyan));
+ display:grid;place-items:center;font-size:25px;color:#07162a
 }
-.nav-item:hover,.nav-item.active{background:#26385e;color:#fff}
-.nav-item.active{box-shadow:inset -3px 0 #50c8ed}
-.nav-icon{font-size:18px;width:22px;text-align:center}
-.sidebar-bottom{margin-top:auto;border-top:1px solid #293858;padding-top:15px}
-.profile-mini{display:flex;align-items:center;gap:10px;padding:10px}
-.avatar{width:39px;height:39px;border-radius:13px;background:#dce7ff;color:#315efb;display:grid;place-items:center;font-weight:800;flex-shrink:0}
-.profile-mini small{display:block;color:#91a1c0;font-size:10px}
-.main{width:calc(100% - 260px);margin-right:260px;padding:27px 32px 50px;max-width:1700px}
-.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:27px;gap:15px}
-.welcome h1{font-size:22px;margin:0 0 5px}
-.welcome p{margin:0;color:var(--muted);font-size:12px}
-.top-actions{display:flex;align-items:center;gap:10px}
-.icon-btn{width:42px;height:42px;border:1px solid var(--line);background:var(--panel);border-radius:13px;font-size:17px;position:relative}
-.dot{position:absolute;width:8px;height:8px;background:#ff6868;border:2px solid white;border-radius:50%;top:8px;right:8px}
-.user-chip{display:flex;align-items:center;gap:9px;background:var(--panel);padding:5px 12px 5px 6px;border:1px solid var(--line);border-radius:14px;font-size:12px}
-.user-chip .avatar{width:32px;height:32px;border-radius:10px}
-.page{display:none}
-.page.active{display:block;animation:show .25s ease}
-@keyframes show{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.brand small{display:block;color:var(--muted);font-size:10px;font-weight:400}
+.nav-actions{display:flex;gap:12px}
+.btn{
+ border:0;border-radius:12px;padding:12px 23px;
+ font-weight:700;transition:.2s
+}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.12)}
+.primary{background:linear-gradient(110deg,var(--blue),#2874df);color:white}
+.secondary{background:#172a46;color:white;border:1px solid #345070}
 .hero{
- background:linear-gradient(115deg,#2448c8,#4779ff 65%,#36b9c9);
- border-radius:22px;padding:28px 30px;color:white;position:relative;overflow:hidden;
- display:flex;align-items:center;justify-content:space-between;min-height:170px;
+ max-width:1200px;margin:auto;padding:85px 7% 75px;
+ display:grid;grid-template-columns:1.1fr .9fr;
+ gap:45px;align-items:center
 }
-.hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid #ffffff25;border-radius:50%;left:10%;top:-120px;box-shadow:0 0 0 30px #ffffff0b,0 0 0 60px #ffffff08}
-.hero h2{font-size:23px;margin:0 0 9px}
-.hero p{font-size:12px;color:#e0e9ff;margin:0 0 18px;max-width:470px;line-height:2}
-.hero-art{font-size:80px;opacity:.9;z-index:1;margin-left:35px}
-.btn{border:0;border-radius:11px;padding:10px 16px;font-size:12px;font-weight:700}
-.btn-white{background:white;color:#2853dc}
-.btn-primary{background:var(--primary);color:white}
-.btn-light{background:#edf2ff;color:#315efb}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:20px 0}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:18px;box-shadow:var(--shadow)}
-.stat-top{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px}
-.stat-icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px}
-.stat strong{font-size:25px;display:block;margin-top:12px}
-.stat small{font-size:10px;color:var(--muted)}
-.columns{display:grid;grid-template-columns:1.5fr 1fr;gap:17px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);margin-bottom:17px}
-.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:17px}
-.panel-head h3{font-size:14px;margin:0}
-.panel-head button{border:0;background:transparent;color:var(--primary);font-size:11px}
-.lesson{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
-.lesson:last-child{border:0}
-.lesson-icon{width:43px;height:43px;border-radius:13px;display:grid;place-items:center;font-size:20px}
-.lesson-info{flex:1}
-.lesson-info strong{font-size:12px;display:block}
-.lesson-info small{color:var(--muted);font-size:10px}
-.tag{padding:5px 9px;border-radius:8px;font-size:10px;background:#edf2ff;color:#315efb;white-space:nowrap}
-.tag.green{background:#e5f8f1;color:#11996e}
-.tag.orange{background:#fff3dc;color:#c17c0a}
-.quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.quick{border:1px solid var(--line);border-radius:14px;padding:15px 8px;text-align:center;background:#fff;transition:.2s}
-.quick:hover{border-color:#9bb2ff;transform:translateY(-2px)}
-.quick span{font-size:24px;display:block;margin-bottom:8px}
-.quick strong{font-size:11px}
-.page-title{display:flex;justify-content:space-between;align-items:center;margin:5px 0 20px}
-.page-title h2{font-size:20px;margin:0}
-.page-title p{color:var(--muted);font-size:11px;margin:5px 0}
-.search{width:100%;border:1px solid var(--line);background:white;border-radius:12px;padding:12px 15px;outline:none;font-size:12px;margin-bottom:15px}
-.search:focus,input:focus,textarea:focus{border-color:#7596ff}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.course{background:white;border:1px solid var(--line);border-radius:17px;padding:18px}
-.course .subject{font-size:25px;margin-bottom:15px}
-.course h3{font-size:14px;margin:0 0 6px}
-.course p{font-size:11px;color:var(--muted);margin:0 0 15px}
-.progress{height:6px;border-radius:10px;background:#edf0f7;overflow:hidden;margin:12px 0}
-.progress span{height:100%;display:block;background:var(--primary);border-radius:10px}
-.empty{padding:35px 15px;text-align:center;color:var(--muted);font-size:12px}
-.empty span{font-size:35px;display:block;margin-bottom:10px}
-.table{width:100%;border-collapse:collapse;font-size:11px}
-.table th,.table td{padding:13px 10px;border-bottom:1px solid var(--line);text-align:right}
-.table th{color:var(--muted);font-weight:500}
-.chat-layout{display:grid;grid-template-columns:300px 1fr;min-height:480px;background:white;border:1px solid var(--line);border-radius:17px;overflow:hidden}
-.chat-list{border-left:1px solid var(--line);padding:15px}
-.chat-person{display:flex;gap:10px;padding:12px 7px;border-radius:12px;align-items:center;cursor:pointer}
-.chat-person:hover,.chat-person.selected{background:#f0f4ff}
-.chat-person strong{font-size:11px;display:block}
-.chat-person small{font-size:10px;color:var(--muted)}
-.chat-window{display:flex;flex-direction:column;min-width:0}
-.chat-head{padding:15px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700}
-.chat-body{flex:1;padding:20px;background:#f8faff;min-height:300px}
-.bubble{background:white;border:1px solid var(--line);padding:11px 14px;border-radius:13px 13px 3px 13px;font-size:11px;max-width:75%;margin:8px 0}
-.chat-compose{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
-.chat-compose input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;outline:none;min-width:0;font-size:11px}
-.notice{background:#fff8e8;border:1px solid #f5e4bd;color:#87631e;border-radius:12px;padding:12px;font-size:10px;line-height:2;margin:15px 0}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.field label{display:block;font-size:11px;margin-bottom:6px}
-.field input,.field textarea,.field select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;outline:none;background:white;font-size:12px}
-.field textarea{min-height:100px;resize:vertical}
-.mobile-menu{display:none}
-.toast{position:fixed;bottom:25px;left:25px;background:#17233d;color:white;padding:13px 18px;border-radius:12px;font-size:12px;box-shadow:var(--shadow);z-index:50;display:none}
-@media(max-width:1050px){
- .sidebar{width:220px}.main{width:calc(100% - 220px);margin-right:220px;padding:22px}
- .stats{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:repeat(2,1fr)}
+.tag{
+ display:inline-flex;align-items:center;gap:8px;
+ color:var(--cyan);background:#12333d;padding:8px 14px;
+ border:1px solid #1b555a;border-radius:30px;font-size:12px
 }
-@media(max-width:720px){
- .sidebar{transform:translateX(100%);transition:.25s;width:270px}
- .sidebar.open{transform:translateX(0)}
- .main{width:100%;margin:0;padding:17px 14px 35px}
- .mobile-menu{display:inline-grid}
- .welcome h1{font-size:17px}.welcome p{font-size:10px}
- .user-chip span{display:none}
- .hero{padding:22px;min-height:155px}.hero h2{font-size:18px}.hero p{font-size:10px}.hero-art{font-size:48px;margin:0}
- .stats{gap:9px}.stat{padding:13px}.stat strong{font-size:21px}
- .columns{grid-template-columns:1fr}.quick-grid{grid-template-columns:repeat(2,1fr)}
- .cards{grid-template-columns:1fr}
- .chat-layout{grid-template-columns:1fr}.chat-list{border-left:0;border-bottom:1px solid var(--line);display:flex;overflow:auto}
- .chat-person{min-width:145px}.chat-window{min-height:390px}
- .form-grid{grid-template-columns:1fr}
+h1{font-size:48px;line-height:1.6;margin:22px 0}
+h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);
+ -webkit-background-clip:text;color:transparent}
+.hero p{color:var(--muted);line-height:2.3;font-size:15px;max-width:550px}
+.hero-buttons{display:flex;gap:12px;margin-top:30px;flex-wrap:wrap}
+.preview{
+ background:linear-gradient(145deg,#172e4d,#0d1d35);
+ border:1px solid #2b4565;border-radius:25px;padding:22px;
+ box-shadow:0 25px 80px #0006;transform:rotate(-1deg)
+}
+.preview-top{display:flex;justify-content:space-between;align-items:center}
+.online{color:var(--cyan);font-size:11px}
+.preview-title{font-size:19px;font-weight:700;margin:24px 0}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.stat{
+ background:#1b3555;border:1px solid #345070;
+ padding:17px;border-radius:16px
+}
+.stat b{font-size:24px;display:block;color:#62b7ff}
+.stat span{font-size:11px;color:var(--muted)}
+.message{
+ margin-top:17px;background:#1a3453;border-radius:14px;
+ padding:14px;display:flex;gap:12px;align-items:center
+}
+.message-icon{background:#225c72;padding:12px;border-radius:12px}
+.message small{color:var(--muted);display:block;margin-top:4px}
+.section{padding:55px 7%;max-width:1200px;margin:auto}
+.section-title{text-align:center;font-size:28px;margin-bottom:12px}
+.section-desc{text-align:center;color:var(--muted);margin-bottom:35px}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.feature{
+ background:var(--panel);border:1px solid var(--line);
+ border-radius:19px;padding:25px;transition:.2s
+}
+.feature:hover{transform:translateY(-5px);border-color:#398bff}
+.feature-icon{font-size:27px;margin-bottom:15px}
+.feature h3{font-size:16px}
+.feature p{font-size:13px;color:var(--muted);line-height:2}
+.footer{
+ border-top:1px solid var(--line);padding:30px 7%;
+ text-align:center;color:var(--muted);font-size:12px;margin-top:60px
+}
+.modal{
+ display:none;position:fixed;inset:0;background:#020916d9;
+ z-index:20;align-items:center;justify-content:center;padding:18px;
+ backdrop-filter:blur(8px)
+}
+.modal.show{display:flex}
+.auth{
+ width:100%;max-width:420px;background:#10213b;
+ border:1px solid #345070;border-radius:23px;padding:30px;
+ box-shadow:0 20px 70px #0009
+}
+.auth-head{text-align:center;margin-bottom:25px}
+.auth-head .logo{margin:auto}
+.auth-head h2{margin-bottom:5px}
+.auth-head p{color:var(--muted);font-size:12px}
+.field{margin:15px 0}
+.field label{display:block;font-size:12px;margin-bottom:8px;color:#c5d4e8}
+.field input{
+ width:100%;padding:13px 14px;border-radius:11px;
+ border:1px solid #345070;background:#09172d;color:white;
+ outline:none
+}
+.field input:focus{border-color:var(--cyan)}
+.full{width:100%;margin-top:12px}
+.switch{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+.switch a{color:var(--cyan);cursor:pointer}
+.close{
+ float:left;border:0;background:#203653;color:white;
+ width:32px;height:32px;border-radius:9px
+}
+.notice{font-size:12px;margin-top:15px;text-align:center;line-height:1.9}
+.error{color:#ff8585}.success{color:#65e8c5}
+.dashboard{display:none;min-height:100vh}
+.dash-head{padding:20px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.dash-content{max-width:1100px;margin:50px auto;padding:20px}
+.dash-card{background:var(--panel);padding:30px;border-radius:20px;border:1px solid var(--line)}
+@media(max-width:800px){
+ .hero{grid-template-columns:1fr;padding-top:55px}
+ h1{font-size:36px}
+ .features{grid-template-columns:1fr 1fr}
+ .preview{max-width:550px}
+}
+@media(max-width:520px){
+ .nav{padding:0 5%;height:68px}
+ .brand{font-size:19px}
+ .nav-actions .secondary{display:none}
+ .hero{padding:45px 6%}
+ h1{font-size:31px}
+ .features{grid-template-columns:1fr}
+ .hero p{font-size:13px}
 }
 </style>
 </head>
 <body>
-<div class="app">
-<aside class="sidebar" id="sidebar">
- <div class="brand"><div class="logo">پ</div><div><strong>پیوند</strong><small>سامانه هوشمند آموزش</small></div></div>
- <div class="nav-title">منوی اصلی</div>
- <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span> پیشخوان</button>
- <button class="nav-item" data-page="classes"><span class="nav-icon">▦</span> کلاس‌های من</button>
- <button class="nav-item" data-page="messages"><span class="nav-icon">✉</span> پیام‌ها</button>
- <button class="nav-item" data-page="assignments"><span class="nav-icon">▤</span> تکالیف و آزمون‌ها</button>
- <button class="nav-item" data-page="schedule"><span class="nav-icon">▦</span> برنامه هفتگی</button>
- <button class="nav-item" data-page="library"><span class="nav-icon">▣</span> کتابخانه آموزشی</button>
- <div class="nav-title">مدرسه و مدیریت</div>
- <button class="nav-item" data-page="announcements"><span class="nav-icon">◉</span> اطلاعیه‌ها</button>
- <button class="nav-item" data-page="admin"><span class="nav-icon">⚙</span> مدیریت سامانه</button>
- <div class="sidebar-bottom">
-  <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> تنظیمات</button>
-  <div class="profile-mini"><div class="avatar">ک</div><div><strong>کاربر پیوند</strong><small>حساب کاربری</small></div></div>
+
+<div id="home">
+<header class="nav">
+ <div class="brand">
+  <div class="logo">پ</div>
+  <div>پیوند<small>سامانه هوشمند آموزشی</small></div>
  </div>
-</aside>
+ <div class="nav-actions">
+  <button class="btn secondary" onclick="openAuth('login')">ورود</button>
+  <button class="btn primary" onclick="openAuth('register')">ثبت‌نام</button>
+ </div>
+</header>
 
-<main class="main">
- <header class="topbar">
-  <div style="display:flex;align-items:center;gap:12px">
-   <button class="icon-btn mobile-menu" id="menuBtn">☰</button>
-   <div class="welcome"><h1 id="pageHeading">پیشخوان آموزشی</h1><p id="todayText">به فضای یادگیری پیوند خوش آمدید</p></div>
+<main>
+<section class="hero">
+ <div>
+  <div class="tag">✦ نسل تازه ارتباط و آموزش</div>
+  <h1>مدرسه‌ای هوشمند،<br><span>ارتباطی بی‌مرز</span></h1>
+  <p>
+   پیوند فضایی یکپارچه برای یادگیری، ارتباط و همکاری است.
+   از کلاس آنلاین و پیام‌رسانی تا تکالیف و آزمون‌ها؛
+   همه چیز در یک محیط حرفه‌ای و ساده.
+  </p>
+  <div class="hero-buttons">
+   <button class="btn primary" onclick="openAuth('register')">شروع رایگان ←</button>
+   <button class="btn secondary" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">آشنایی با امکانات</button>
   </div>
-  <div class="top-actions">
-   <button class="icon-btn" onclick="notify('اعلان‌های جدید در این بخش نمایش داده می‌شوند')">♧<i class="dot"></i></button>
-   <div class="user-chip"><div class="avatar">ک</div><span>کاربر سامانه</span>⌄</div>
+ </div>
+ <div class="preview">
+  <div class="preview-top">
+   <b>نمای کلی پیوند</b><span class="online">● محیط آموزشی</span>
   </div>
- </header>
-
- <section class="page active" id="home">
-  <div class="hero">
-   <div><h2>یادگیری، حتی از راه دور</h2><p>پیوند؛ فضای یکپارچه ارتباط دبیران و دانش‌آموزان برای ادامه آموزش، تمرین و همکاری در هر شرایطی.</p><button class="btn btn-white" onclick="go('classes')">مشاهده کلاس‌ها ←</button></div>
-   <div class="hero-art">🎓</div>
-  </div>
+  <div class="preview-title">همه چیز برای یادگیری آماده است</div>
   <div class="stats">
-   <div class="stat"><div class="stat-top"><span>کلاس‌های من</span><span class="stat-icon" style="background:#edf2ff">📚</span></div><strong>۰</strong><small>کلاس فعال</small></div>
-   <div class="stat"><div class="stat-top"><span>تکالیف باقی‌مانده</span><span class="stat-icon" style="background:#fff3df">📝</span></div><strong>۰</strong><small>نیازمند بررسی</small></div>
-   <div class="stat"><div class="stat-top"><span>پیام‌های جدید</span><span class="stat-icon" style="background:#e5f8f1">✉️</span></div><strong>۰</strong><small>پیام خوانده‌نشده</small></div>
-   <div class="stat"><div class="stat-top"><span>آزمون‌های پیش رو</span><span class="stat-icon" style="background:#f5edff">📋</span></div><strong>۰</strong><small>آزمون برنامه‌ریزی‌شده</small></div>
+   <div class="stat"><b>۰</b><span>کلاس‌های من</span></div>
+   <div class="stat"><b>۰</b><span>پیام‌های جدید</span></div>
+   <div class="stat"><b>۰</b><span>تکالیف فعال</span></div>
+   <div class="stat"><b>۰</b><span>آزمون‌ها</span></div>
   </div>
-  <div class="columns">
-   <div class="panel">
-    <div class="panel-head"><h3>برنامه امروز</h3><button onclick="go('schedule')">برنامه کامل</button></div>
-    <div class="empty"><span>🗓️</span>هنوز برنامه‌ای ثبت نشده است.</div>
-   </div>
-   <div class="panel">
-    <div class="panel-head"><h3>آخرین اطلاعیه‌ها</h3><button onclick="go('announcements')">مشاهده همه</button></div>
-    <div class="empty"><span>📢</span>اطلاعیه‌ای برای نمایش وجود ندارد.</div>
-   </div>
+  <div class="message">
+   <div class="message-icon">📚</div>
+   <div><b>یادگیری هوشمند</b><small>مسیر پیشرفتت را بساز</small></div>
   </div>
-  <div class="panel">
-   <div class="panel-head"><h3>دسترسی سریع</h3></div>
-   <div class="quick-grid">
-    <button class="quick" onclick="go('classes')"><span>🎥</span><strong>کلاس آنلاین</strong></button>
-    <button class="quick" onclick="go('messages')"><span>💬</span><strong>گفت‌وگو</strong></button>
-    <button class="quick" onclick="go('assignments')"><span>📑</span><strong>تکالیف</strong></button>
-    <button class="quick" onclick="go('library')"><span>📚</span><strong>کتابخانه</strong></button>
-   </div>
+  <div class="message">
+   <div class="message-icon">🎥</div>
+   <div><b>کلاس آنلاین</b><small>ارتباط با معلم و هم‌کلاسی‌ها</small></div>
   </div>
- </section>
+ </div>
+</section>
 
- <section class="page" id="classes">
-  <div class="page-title"><div><h2>کلاس‌های آموزشی</h2><p>کلاس‌ها و جلسات آموزشی مدرسه</p></div><button class="btn btn-primary" onclick="notify('ایجاد کلاس پس از اتصال پنل مدیریت فعال می‌شود')">＋ کلاس جدید</button></div>
-  <input class="search" placeholder="جست‌وجو در کلاس‌ها..." oninput="filterCards(this,'course')">
-  <div class="cards">
-   <div class="course"><div class="subject">📐</div><h3>کلاس ریاضی</h3><p>دبیر: هنوز تعیین نشده</p><div class="progress"><span style="width:0%"></span></div><small>هنوز جلسه‌ای ثبت نشده</small></div>
-   <div class="course"><div class="subject">🧪</div><h3>کلاس علوم</h3><p>دبیر: هنوز تعیین نشده</p><div class="progress"><span style="width:0%"></span></div><small>هنوز جلسه‌ای ثبت نشده</small></div>
-   <div class="course"><div class="subject">📖</div><h3>کلاس فارسی</h3><p>دبیر: هنوز تعیین نشده</p><div class="progress"><span style="width:0%"></span></div><small>هنوز جلسه‌ای ثبت نشده</small></div>
-  </div>
-  <div class="notice">برای ورود به کلاس زنده، ابتدا باید کلاس توسط مدیر یا دبیر ایجاد و زیرساخت تماس تصویری متصل شود.</div>
- </section>
-
- <section class="page" id="messages">
-  <div class="page-title"><div><h2>پیام‌رسان پیوند</h2><p>ارتباط آموزشی میان دانش‌آموزان، دبیران و مدرسه</p></div></div>
-  <div class="chat-layout">
-   <div class="chat-list">
-    <div class="chat-person selected"><div class="avatar">پ</div><div><strong>گفت‌وگوهای من</strong><small>پیام‌های خصوصی و گروهی</small></div></div>
-    <div class="chat-person"><div class="avatar">🏫</div><div><strong>گروه کلاس</strong><small>گروه‌های آموزشی</small></div></div>
-    <div class="chat-person"><div class="avatar">👨‍🏫</div><div><strong>دبیران</strong><small>ارتباط با معلمان</small></div></div>
-   </div>
-   <div class="chat-window">
-    <div class="chat-head">پیام‌رسان پیوند</div>
-    <div class="chat-body"><div class="empty"><span>💬</span>برای شروع گفت‌وگو، باید وارد حساب کاربری شوید و مخاطب داشته باشید.</div></div>
-    <div class="chat-compose"><input placeholder="ارسال پیام پس از ورود فعال می‌شود..." disabled><button class="btn btn-primary" onclick="notify('ابتدا باید سیستم ورود و پیام‌رسان به سرور متصل شود')">ارسال</button></div>
-   </div>
-  </div>
-  <div class="notice">پیام‌ها در سامانه آموزشی ممکن است برای رسیدگی به امور مدرسه توسط سازنده یا مدیران مجاز بررسی شوند. این دسترسی باید شفاف، محدود به مسئولیت‌های مشخص و ثبت‌شده باشد.</div>
- </section>
-
- <section class="page" id="assignments">
-  <div class="page-title"><div><h2>تکالیف و آزمون‌ها</h2><p>مدیریت فعالیت‌های درسی و ارزیابی دانش‌آموزان</p></div><button class="btn btn-primary" onclick="notify('ساخت تکلیف پس از فعال‌شدن حساب دبیر انجام می‌شود')">＋ فعالیت جدید</button></div>
-  <div class="panel"><div class="panel-head"><h3>فعالیت‌های درسی</h3><span class="tag">همه موارد</span></div>
-   <div class="empty"><span>📝</span>هنوز تکلیف یا آزمونی ثبت نشده است.</div>
-  </div>
- </section>
-
- <section class="page" id="schedule">
-  <div class="page-title"><div><h2>برنامه هفتگی</h2><p>زمان‌بندی کلاس‌ها و جلسات آموزشی</p></div></div>
-  <div class="panel"><div class="empty"><span>🗓️</span>برنامه هفتگی پس از ثبت کلاس‌ها نمایش داده می‌شود.</div></div>
- </section>
-
- <section class="page" id="library">
-  <div class="page-title"><div><h2>کتابخانه آموزشی</h2><p>منابع، جزوه‌ها و فایل‌های درسی</p></div></div>
-  <input class="search" placeholder="جست‌وجو در منابع آموزشی...">
-  <div class="cards">
-   <div class="course"><div class="subject">📕</div><h3>کتاب‌های درسی</h3><p>دسترسی به منابع رسمی آموزشی</p></div>
-   <div class="course"><div class="subject">📄</div><h3>جزوه‌ها و فایل‌ها</h3><p>منابع بارگذاری‌شده توسط دبیران</p></div>
-   <div class="course"><div class="subject">🎬</div><h3>ویدئوهای آموزشی</h3><p>آموزش‌های تکمیلی</p></div>
-  </div>
- </section>
-
- <section class="page" id="announcements">
-  <div class="page-title"><div><h2>اطلاعیه‌های مدرسه</h2><p>اخبار و پیام‌های رسمی مدرسه</p></div></div>
-  <div class="panel"><div class="empty"><span>📢</span>هنوز اطلاعیه‌ای منتشر نشده است.</div></div>
- </section>
-
- <section class="page" id="admin">
-  <div class="page-title"><div><h2>مدیریت سامانه</h2><p>بخش ویژه مدیران و مسئولان مجاز</p></div><span class="tag orange">نیازمند احراز هویت مدیر</span></div>
-  <div class="stats">
-   <div class="stat"><div class="stat-top">کاربران</div><strong>—</strong><small>پس از اتصال پایگاه داده</small></div>
-   <div class="stat"><div class="stat-top">مدارس</div><strong>—</strong><small>مدیریت مدارس</small></div>
-   <div class="stat"><div class="stat-top">کلاس‌ها</div><strong>—</strong><small>مدیریت کلاس‌ها</small></div>
-   <div class="stat"><div class="stat-top">گزارش‌ها</div><strong>—</strong><small>فعالیت سامانه</small></div>
-  </div>
-  <div class="panel"><div class="panel-head"><h3>امکانات مدیریت</h3></div>
-   <div class="quick-grid">
-    <button class="quick" onclick="notify('مدیریت کاربران در مرحله اتصال سرور فعال می‌شود')"><span>👥</span><strong>کاربران و نقش‌ها</strong></button>
-    <button class="quick" onclick="notify('مدیریت مدارس در مرحله بعد فعال می‌شود')"><span>🏫</span><strong>مدارس و کلاس‌ها</strong></button>
-    <button class="quick" onclick="notify('گزارش فعالیت‌ها در مرحله بعد فعال می‌شود')"><span>📊</span><strong>گزارش فعالیت</strong></button>
-    <button class="quick" onclick="notify('گزارش دسترسی مدیران به پیام‌ها باید در سرور ثبت شود')"><span>🔐</span><strong>گزارش دسترسی‌ها</strong></button>
-   </div>
-  </div>
-  <div class="notice">دسترسی به پیام‌های کاربران فقط برای حساب‌های مدیریتی مجاز، با احراز هویت، ثبت زمان و علت دسترسی و اطلاع‌رسانی روشن به کاربران طراحی خواهد شد. این صفحه فعلاً پنل نمایشی است و هنوز مجوز مدیریتی واقعی ندارد.</div>
- </section>
-
- <section class="page" id="settings">
-  <div class="page-title"><div><h2>تنظیمات</h2><p>تنظیمات محیط کاربری</p></div></div>
-  <div class="panel">
-   <div class="lesson"><div class="lesson-icon">🌙</div><div class="lesson-info"><strong>حالت نمایش</strong><small>تنظیمات ظاهری در نسخه بعدی</small></div><span class="tag">روشن</span></div>
-   <div class="lesson"><div class="lesson-icon">🔒</div><div class="lesson-info"><strong>حریم خصوصی و امنیت</strong><small>اطلاعات و مجوزهای حساب</small></div></div>
-   <div class="lesson"><div class="lesson-icon">ℹ️</div><div class="lesson-info"><strong>درباره پیوند</strong><small>سامانه آموزش و ارتباط مدرسه</small></div></div>
-  </div>
- </section>
- <footer style="text-align:center;color:#9aa5b8;font-size:10px;padding:25px">پیوند | سامانه هوشمند آموزش و ارتباط مدرسه</footer>
+<section class="section" id="features">
+ <h2 class="section-title">امکانات پیوند</h2>
+ <p class="section-desc">ابزارهای موردنیاز مدرسه در یک فضای یکپارچه</p>
+ <div class="features">
+  <article class="feature"><div class="feature-icon">💬</div><h3>پیام‌رسان هوشمند</h3><p>گفت‌وگوی خصوصی و گروهی برای ارتباط آسان اعضای مدرسه.</p></article>
+  <article class="feature"><div class="feature-icon">🎥</div><h3>کلاس آنلاین</h3><p>فضایی برای آموزش زنده و تعامل میان معلم و دانش‌آموز.</p></article>
+  <article class="feature"><div class="feature-icon">📝</div><h3>تکالیف و آزمون</h3><p>مدیریت فعالیت‌های درسی، آزمون‌ها و ارزیابی آموزشی.</p></article>
+  <article class="feature"><div class="feature-icon">📅</div><h3>برنامه هفتگی</h3><p>دسترسی ساده به برنامه کلاس‌ها و فعالیت‌های مدرسه.</p></article>
+  <article class="feature"><div class="feature-icon">📚</div><h3>کتابخانه دیجیتال</h3><p>دسترسی به منابع و محتوای آموزشی در یک محیط منظم.</p></article>
+  <article class="feature"><div class="feature-icon">📊</div><h3>گزارش پیشرفت</h3><p>پیگیری وضعیت آموزشی و مشاهده نتایج فعالیت‌ها.</p></article>
+ </div>
+</section>
 </main>
+<footer class="footer">پیوند © ۲۰۲۶ | ارتباط، یادگیری، پیشرفت</footer>
 </div>
-<div class="toast" id="toast"></div>
+
+<div id="dashboard" class="dashboard">
+ <header class="dash-head">
+  <div class="brand"><div class="logo">پ</div> پیوند</div>
+  <button class="btn secondary" onclick="logout()">خروج از حساب</button>
+ </header>
+ <main class="dash-content">
+  <div class="dash-card">
+   <h2 id="welcome">به پیوند خوش آمدی</h2>
+   <p style="color:var(--muted)">حساب کاربری تو با موفقیت فعال شد.</p>
+   <p id="userRole"></p>
+   <p>بخش‌های آموزشی و پیام‌رسان در مراحل بعدی تکمیل می‌شوند.</p>
+  </div>
+ </main>
+</div>
+
+<div class="modal" id="authModal">
+ <div class="auth">
+  <button class="close" onclick="closeAuth()">✕</button>
+  <div class="auth-head">
+   <div class="logo">پ</div>
+   <h2 id="authTitle">ورود به پیوند</h2>
+   <p id="authSubtitle">به فضای یادگیری و ارتباط خوش آمدی</p>
+  </div>
+  <form id="authForm">
+   <div id="nameField" class="field" style="display:none">
+    <label>نام و نام خانوادگی</label>
+    <input id="fullName" maxlength="80" autocomplete="name" placeholder="نام کامل">
+   </div>
+   <div class="field">
+    <label>نام کاربری</label>
+    <input id="username" maxlength="24" autocomplete="username" placeholder="نام کاربری انگلیسی" required>
+   </div>
+   <div id="phoneField" class="field" style="display:none">
+    <label>شماره تلفن (اختیاری)</label>
+    <input id="phone" maxlength="20" autocomplete="tel" placeholder="شماره تلفن">
+   </div>
+   <div class="field">
+    <label>رمز عبور</label>
+    <input id="password" type="password" minlength="10" maxlength="128" autocomplete="current-password" placeholder="رمز عبور" required>
+   </div>
+   <button class="btn primary full" id="submitBtn" type="submit">ورود</button>
+   <div class="notice" id="notice" aria-live="polite"></div>
+  </form>
+  <div class="switch" id="switchText">
+   حساب نداری؟ <a onclick="openAuth('register')">ثبت‌نام کن</a>
+  </div>
+ </div>
+</div>
+
 <script>
-const titles={
- home:'پیشخوان آموزشی',classes:'کلاس‌های آموزشی',messages:'پیام‌رسان پیوند',
- assignments:'تکالیف و آزمون‌ها',schedule:'برنامه هفتگی',
- library:'کتابخانه آموزشی',announcements:'اطلاعیه‌های مدرسه',
- admin:'مدیریت سامانه',settings:'تنظیمات'
-};
-function go(page){
- document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
- document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
- const target=document.getElementById(page);
- if(!target)return;
- target.classList.add('active');
- const nav=document.querySelector('[data-page="'+page+'"]');
- if(nav)nav.classList.add('active');
- document.getElementById('pageHeading').textContent=titles[page]||'پیوند';
- document.getElementById('sidebar').classList.remove('open');
- window.scrollTo({top:0,behavior:'smooth'});
+const $ = id => document.getElementById(id);
+let authMode = "login";
+
+function openAuth(mode){
+ authMode=mode;
+ $("authModal").classList.add("show");
+ $("notice").textContent="";
+ $("notice").className="notice";
+ const isRegister=mode==="register";
+ $("authTitle").textContent=isRegister?"ساخت حساب پیوند":"ورود به پیوند";
+ $("authSubtitle").textContent=isRegister?"به خانواده پیوند بپیوند":"به حساب خود وارد شو";
+ $("nameField").style.display=isRegister?"block":"none";
+ $("phoneField").style.display=isRegister?"block":"none";
+ $("fullName").required=isRegister;
+ $("password").autocomplete=isRegister?"new-password":"current-password";
+ $("submitBtn").textContent=isRegister?"ایجاد حساب":"ورود";
+ $("switchText").innerHTML=isRegister
+ ? 'قبلاً حساب ساخته‌ای؟ <a onclick="openAuth(\\'login\\')">وارد شو</a>'
+ : 'حساب نداری؟ <a onclick="openAuth(\\'register\\')">ثبت‌نام کن</a>';
 }
-document.querySelectorAll('[data-page]').forEach(btn=>{
- btn.addEventListener('click',()=>go(btn.dataset.page));
-});
-document.getElementById('menuBtn').addEventListener('click',()=>{
- document.getElementById('sidebar').classList.toggle('open');
-});
-let toastTimer;
-function notify(message){
- const box=document.getElementById('toast');
- box.textContent=message;
- box.style.display='block';
- clearTimeout(toastTimer);
- toastTimer=setTimeout(()=>box.style.display='none',3200);
-}
-function filterCards(input,selector){
- const q=input.value.trim().toLowerCase();
- document.querySelectorAll('.'+selector).forEach(card=>{
-  card.style.display=card.innerText.toLowerCase().includes(q)?'':'none';
+function closeAuth(){$("authModal").classList.remove("show")}
+
+async function api(path,data){
+ const response=await fetch("/api/"+path,{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  credentials:"same-origin",
+  body:JSON.stringify(data)
  });
+ const result=await response.json();
+ if(!response.ok)throw new Error(result.message||"خطایی رخ داد");
+ return result;
 }
-try{
- document.getElementById('todayText').textContent=
- new Intl.DateTimeFormat('fa-IR',{dateStyle:'full'}).format(new Date());
-}catch(e){}
+
+$("authForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=$("submitBtn");
+ button.disabled=true;
+ button.textContent="لطفاً صبر کن...";
+ $("notice").textContent="";
+ $("notice").className="notice";
+ try{
+  const username=$("username").value.trim();
+  const password=$("password").value;
+  let result;
+  if(authMode==="register"){
+   result=await api("register",{
+    fullName:$("fullName").value.trim(),
+    username,
+    phone:$("phone").value.trim(),
+    password
+   });
+   $("notice").textContent="حساب ساخته شد؛ اکنون وارد شو.";
+   $("notice").className="notice success";
+   openAuth("login");
+   $("username").value=username;
+   $("notice").textContent="ثبت‌نام موفق بود؛ اکنون وارد حساب شو.";
+   $("notice").className="notice success";
+  }else{
+   result=await api("login",{username,password});
+   showDashboard(result.user);
+  }
+ }catch(error){
+  $("notice").textContent=error.message;
+  $("notice").className="notice error";
+ }finally{
+  button.disabled=false;
+  button.textContent=authMode==="register"?"ایجاد حساب":"ورود";
+ }
+});
+
+function showDashboard(user){
+ closeAuth();
+ $("home").style.display="none";
+ $("dashboard").style.display="block";
+ $("welcome").textContent="سلام "+user.fullName+"، خوش آمدی!";
+ const roles={
+  student:"دانش‌آموز",
+  teacher:"معلم",
+  admin:"مدیر کل",
+  owner:"مالک",
+  school_admin:"مدیر مدرسه",
+  parent:"والد"
+ };
+ $("userRole").textContent="نقش حساب: "+(roles[user.role]||user.role);
+}
+
+async function logout(){
+ try{
+  await fetch("/api/logout",{method:"POST",credentials:"same-origin"});
+ }finally{
+  $("dashboard").style.display="none";
+  $("home").style.display="block";
+ }
+}
+
+async function restoreSession(){
+ try{
+  const response=await fetch("/api/me",{credentials:"same-origin"});
+  if(response.ok){
+   const data=await response.json();
+   if(data.success)showDashboard(data.user);
+  }
+ }catch(error){}
+}
+restoreSession();
 </script>
 </body>
 </html>
