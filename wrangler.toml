@@ -1,0 +1,13 @@
+
+name = "payvand-official"
+main = "src/index.js"
+compatibility_date = "2026-12-02"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "payvand-db"
+database_id = "REPLACE_WITH_DATABASE_ID"
