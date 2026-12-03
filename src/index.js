@@ -727,7 +727,7 @@ async function handleApi(request, env) {
     if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
     await ensureChatTables(env);
     const rows = await env.DB.prepare(`
-      SELECT c.id, c.type, c.title, c.created_at AS createdAt,
+      SELECT c.rowid AS id, c.type, c.title, c.created_at AS createdAt,
         (SELECT u.full_name FROM conversation_members cm
           JOIN users u ON u.id = cm.user_id
           WHERE cm.conversation_id=c.id AND cm.user_id<>? LIMIT 1) AS otherName,
@@ -759,7 +759,7 @@ async function handleApi(request, env) {
     if (!other) return json({success:false,message:"کاربری با این نام پیدا نشد."},404);
     if (other.id===me.id) return json({success:false,message:"نمی‌توانی با خودت گفت‌وگو بسازی."},400);
     const directKey=[me.id,other.id].sort((a,b)=>a-b).join(":");
-    let conv=await env.DB.prepare("SELECT id FROM conversations WHERE direct_key=?").bind(directKey).first();
+    let conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=?").bind(directKey).first();
     if (!conv) {
       const created=await env.DB.prepare("INSERT OR IGNORE INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
       conv=await env.DB.prepare("SELECT id FROM conversations WHERE direct_key=?").bind(directKey).first();
@@ -783,7 +783,7 @@ async function handleApi(request, env) {
     const member=await env.DB.prepare("SELECT 1 AS ok FROM conversation_members WHERE conversation_id=? AND user_id=?").bind(conversationId,me.id).first();
     if (!member) return json({success:false,message:"به این گفت‌وگو دسترسی نداری."},403);
     const rows=await env.DB.prepare(`
-      SELECT m.id,m.body,m.created_at AS createdAt,m.sender_id AS senderId,
+      SELECT m.rowid AS id,m.body,m.created_at AS createdAt,m.sender_id AS senderId,
         u.full_name AS senderName,u.username AS senderUsername
       FROM chat_messages m JOIN users u ON u.id=m.sender_id
       WHERE m.conversation_id=? ORDER BY m.id DESC LIMIT 100
@@ -818,7 +818,7 @@ async function handleApi(request, env) {
     const messageId = Number(messageAction[1]);
     if (!Number.isSafeInteger(messageId) || messageId < 1) return json({success:false,message:"شناسه پیام معتبر نیست."},400);
     const existing = await env.DB.prepare(
-      "SELECT id,conversation_id AS conversationId,sender_id AS senderId FROM chat_messages WHERE id=?"
+      "SELECT rowid AS id,conversation_id AS conversationId,sender_id AS senderId FROM chat_messages WHERE rowid=?"
     ).bind(messageId).first();
     if (!existing) return json({success:false,message:"پیام پیدا نشد."},404);
     const member = await env.DB.prepare(
@@ -832,10 +832,10 @@ async function handleApi(request, env) {
       try { body = await request.json(); } catch { return json({success:false,message:"درخواست نامعتبر است."},400); }
       const message = String(body.message || "").trim();
       if (!message || message.length > 4000) return json({success:false,message:"متن پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد."},400);
-      await env.DB.prepare("UPDATE chat_messages SET body=? WHERE id=? AND sender_id=?").bind(message,messageId,me.id).run();
+      await env.DB.prepare("UPDATE chat_messages SET body=? WHERE rowid=? AND sender_id=?").bind(message,messageId,me.id).run();
       return json({success:true,message:"پیام ویرایش شد."});
     }
-    await env.DB.prepare("DELETE FROM chat_messages WHERE id=? AND sender_id=?").bind(messageId,me.id).run();
+    await env.DB.prepare("DELETE FROM chat_messages WHERE rowid=? AND sender_id=?").bind(messageId,me.id).run();
     return json({success:true,message:"پیام حذف شد."});
   }
 
