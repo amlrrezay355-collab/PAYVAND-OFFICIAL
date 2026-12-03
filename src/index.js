@@ -102,39 +102,46 @@ async function getUser(request, env) {
 
 
 let chatSchemaReady = false;
-
 async function ensureChatTables(env) {
   if (chatSchemaReady) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      type TEXT NOT NULL DEFAULT 'direct',
-      title TEXT,
-      direct_key TEXT UNIQUE,
-      created_by INTEGER NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'direct',
+      title TEXT, direct_key TEXT, created_by INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversation_members (
-      conversation_id INTEGER NOT NULL,
-      user_id INTEGER NOT NULL,
-      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (conversation_id, user_id)
+      conversation_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS chat_messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      conversation_id INTEGER NOT NULL,
-      sender_id INTEGER NOT NULL,
-      body TEXT NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL,
+      sender_id INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
-      ON chat_messages(conversation_id, id)`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_conversation_members_user
-      ON conversation_members(user_id, conversation_id)`)
+    )`)
+  ]);
+  const required = {
+    conversations: {id:"INTEGER",type:"TEXT DEFAULT 'direct'",title:"TEXT",direct_key:"TEXT",created_by:"INTEGER DEFAULT 0",created_at:"TEXT"},
+    conversation_members: {conversation_id:"INTEGER",user_id:"INTEGER",joined_at:"TEXT"},
+    chat_messages: {id:"INTEGER",conversation_id:"INTEGER",sender_id:"INTEGER",body:"TEXT DEFAULT ''",created_at:"TEXT"}
+  };
+  for (const [table, columns] of Object.entries(required)) {
+    const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();
+    const names=new Set((info.results||[]).map(x=>x.name));
+    for (const [name,definition] of Object.entries(columns)) {
+      if(!names.has(name)) await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+name+" "+definition).run();
+    }
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE conversations SET id=rowid WHERE id IS NULL"),
+    env.DB.prepare("UPDATE chat_messages SET id=rowid WHERE id IS NULL"),
+    env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_direct_key ON conversations(direct_key)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id,id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_conversation_members_user ON conversation_members(user_id,conversation_id)"),
+    env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conversation_members_pair ON conversation_members(conversation_id,user_id)")
   ]);
   chatSchemaReady = true;
 }
-
 
 let profileSchemaReady = false;
 async function ensureProfileTables(env) {
