@@ -116,6 +116,49 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 .chat-notice{min-height:20px;padding:0 16px 8px;color:#ff9999;font-size:11px}
 @media(max-width:760px){.messenger{height:calc(100vh - 85px);min-height:0;margin:10px auto;padding:0 8px;grid-template-columns:115px 1fr;gap:8px}.side-heading{padding:12px 8px;display:block}.side-heading h2{font-size:14px}.side-heading .online{font-size:9px}.search-wrap{padding:7px}.search-wrap input{font-size:10px;padding:10px 6px}.search-result,.conversation-item{padding:10px 7px;gap:6px;display:block;text-align:center}.avatar{margin:auto;width:34px;height:34px}.person-meta b{font-size:10px}.person-meta small{font-size:9px}.list-caption{padding:8px 4px;font-size:10px;text-align:center}.chat-top{padding:12px}.messages{padding:12px}.chat-bubble{max-width:90%;font-size:12px}.message-compose{padding:8px;gap:6px}.message-compose .btn{padding:10px}.chat-welcome{padding:12px}.chat-welcome h2{font-size:16px}.chat-welcome p{font-size:11px}.refresh-btn{font-size:9px;padding:7px}}
 
+
+.dash-actions{display:flex;align-items:center;gap:12px}
+.menu-anchor{position:relative}
+.menu-trigger{width:42px;height:42px;border-radius:13px;border:1px solid var(--line);background:#142944;color:#eaf5ff;font-size:27px;line-height:1;cursor:pointer}
+.menu-trigger:hover{border-color:var(--cyan);background:#1b3a5b}
+.more-menu{display:none;position:absolute;z-index:30;top:50px;left:0;width:220px;padding:8px;background:#10233d;border:1px solid #345070;border-radius:15px;box-shadow:0 18px 50px #0008}
+.more-menu.show{display:block}
+.more-menu button{width:100%;display:flex;gap:11px;align-items:center;text-align:right;padding:12px;border:0;border-radius:9px;background:transparent;color:#eaf5ff;cursor:pointer;font:inherit;font-size:13px}
+.more-menu button:hover{background:#1b3a5b}
+.menu-separator{height:1px;background:#345070;margin:5px}
+.profile-overlay{display:none;position:fixed;inset:0;z-index:80;background:#030b17c9;backdrop-filter:blur(7px);padding:18px;align-items:center;justify-content:center}
+.profile-overlay.show{display:flex}
+.profile-panel{width:min(540px,100%);max-height:min(90vh,850px);overflow:auto;background:#10233d;border:1px solid #345070;border-radius:22px;padding:22px;color:#edf6ff;box-shadow:0 25px 80px #0009}
+.panel-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2b4564;padding-bottom:15px;margin-bottom:18px}
+.panel-head small,.field-hint{color:#91a9c2;font-size:11px}
+.panel-head h2{margin:5px 0 0;font-size:21px}
+.panel-close{border:0;background:#1b3555;color:white;width:36px;height:36px;border-radius:11px;font-size:23px;cursor:pointer}
+.profile-hero{display:flex;align-items:center;gap:16px;margin:12px 0 22px}
+.avatar-picker{position:relative;width:86px;height:86px;border:2px solid #3c9caa;border-radius:27px;background:linear-gradient(135deg,#398bff,#25d6ce);overflow:hidden;display:grid;place-items:center;color:#07162a;font-size:32px;font-weight:800;cursor:pointer;flex:none}
+.avatar-picker img{width:100%;height:100%;object-fit:cover}
+.avatar-picker i{position:absolute;bottom:2px;right:2px;width:25px;height:25px;border-radius:9px;background:#0c1d32;color:#fff;font-size:18px;font-style:normal;display:grid;place-items:center}
+.profile-hero b{font-size:17px;display:block}.profile-hero small{display:block;color:#9bb2cb;margin-top:5px;direction:ltr;text-align:right}
+.profile-role{font-size:11px;color:#56d9cf;margin-top:7px}
+.profile-form{display:grid;gap:13px}
+.profile-form label{display:grid;gap:7px;color:#c5d5e7;font-size:12px}
+.profile-form input,.profile-form textarea,.add-contact-form input{width:100%;box-sizing:border-box;border:1px solid #345070;border-radius:11px;background:#09172d;color:#fff;padding:12px;font:inherit;outline:none}
+.profile-form input:focus,.profile-form textarea:focus,.add-contact-form input:focus{border-color:#35c9cf}
+.profile-form textarea{resize:vertical;min-height:75px}
+.id-copy-row{display:flex;gap:8px}.id-copy-row input{flex:1}
+.id-copy-row .btn{white-space:nowrap}
+.profile-meta{color:#91a9c2;font-size:11px}
+.panel-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:4px}
+.panel-notice{font-size:12px;color:#65ddd0;min-height:18px;margin-top:8px}
+.panel-notice.error{color:#ff9999}
+.panel-description{font-size:13px;line-height:1.9;color:#b6c8dc}
+.add-contact-form{display:flex;gap:9px}.add-contact-form input{flex:1;min-width:0}
+.contacts-title{font-size:14px;margin:22px 0 8px}
+.saved-contacts{display:grid;gap:7px;max-height:300px;overflow:auto}
+.saved-contact{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #294361;border-radius:13px}
+.saved-contact .person-meta{flex:1}.saved-contact .contact-actions{display:flex;gap:5px}
+.saved-contact button{border:0;border-radius:9px;padding:8px;background:#1b3a5b;color:#eaf5ff;cursor:pointer;font-size:11px}
+@media(max-width:600px){.dash-head{padding:12px}.dash-actions{gap:7px}.dash-actions #topUser{font-size:10px!important;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu-trigger{width:36px;height:36px}.more-menu{left:0;right:auto}.profile-panel{padding:16px}.profile-hero{gap:12px}}
+
 </style>
 </head>
 <body>
@@ -176,7 +219,18 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 <div id="dashboard" class="dashboard">
  <header class="dash-head">
   <div class="brand"><div class="logo">پ</div><div>پیوند<small>پیام‌رسان مدرسه</small></div></div>
-  <div style="display:flex;align-items:center;gap:12px"><span id="topUser" style="color:var(--muted);font-size:13px"></span><button class="btn secondary" onclick="logout()">خروج</button></div>
+  <div class="dash-actions">
+  <span id="topUser" style="color:var(--muted);font-size:13px"></span>
+  <div class="menu-anchor"><button class="menu-trigger" id="menuTrigger" aria-label="منوی بیشتر" onclick="toggleMoreMenu()">⋮</button>
+   <div class="more-menu" id="moreMenu">
+    <button onclick="openProfile();closeMoreMenu()">👤 <span>پروفایل من</span></button>
+    <button onclick="openContacts();closeMoreMenu()">👥 <span>مخاطبان</span></button>
+    <button onclick="copyMyId()">🪪 <span>کپی شناسه کاربری</span></button>
+    <div class="menu-separator"></div>
+    <button onclick="logout()">↪ <span>خروج از حساب</span></button>
+   </div>
+  </div>
+ </div>
  </header>
  <main class="messenger">
   <aside class="chat-sidebar">
@@ -196,6 +250,38 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
    </div>
   </section>
  </main>
+</div>
+
+
+<div class="profile-overlay" id="profileOverlay" onclick="if(event.target===this)closeProfilePanels()">
+ <section class="profile-panel" role="dialog" aria-modal="true" aria-labelledby="profilePanelTitle">
+  <div class="panel-head"><div><small>حساب کاربری پیوند</small><h2 id="profilePanelTitle">پروفایل من</h2></div><button class="panel-close" onclick="closeProfilePanels()">×</button></div>
+  <div id="profileView">
+   <div class="profile-hero">
+    <button class="avatar-picker" type="button" onclick="$('avatarFile').click()" aria-label="انتخاب عکس نمایه">
+     <img id="profileAvatar" alt="عکس نمایه" style="display:none"><span id="profileAvatarFallback">؟</span><i>＋</i>
+    </button>
+    <div><b id="profileDisplayName">کاربر پیوند</b><small id="profileHandle">@username</small><div class="profile-role" id="profileRole">دانش‌آموز</div></div>
+   </div>
+   <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp" hidden>
+   <form id="profileForm" class="profile-form">
+    <label>نام نمایشی<input id="profileFullName" maxlength="80" required></label>
+    <label>نام کاربری<input id="profileUsername" maxlength="24" required dir="ltr"></label>
+    <label>شناسه اختصاصی کاربر <span class="field-hint">ثابت و غیرقابل تغییر</span><div class="id-copy-row"><input id="profileUserId" readonly dir="ltr"><button type="button" class="btn secondary" onclick="copyMyId()">کپی</button></div></label>
+    <label>بیوگرافی <span class="field-hint">حداکثر ۱۶۰ نویسه</span><textarea id="profileBio" maxlength="160" rows="3" placeholder="چند کلمه درباره خودت بنویس..."></textarea></label>
+    <div class="profile-meta" id="profileCreatedAt"></div>
+    <div class="panel-actions"><button type="button" class="btn secondary" onclick="closeProfilePanels()">بستن</button><button type="submit" class="btn primary" id="saveProfileBtn">ذخیره تغییرات</button></div>
+    <div class="panel-notice" id="profileNotice" aria-live="polite"></div>
+   </form>
+  </div>
+  <div id="contactsView" style="display:none">
+   <p class="panel-description">با شناسه عددی اختصاصی هر کاربر، او را به مخاطبانت اضافه کن.</p>
+   <form id="addContactForm" class="add-contact-form"><input id="contactIdInput" inputmode="numeric" placeholder="شناسه کاربر، مثلاً ۱۲۳" required><button class="btn primary" type="submit">افزودن</button></form>
+   <div class="panel-notice" id="contactsNotice" aria-live="polite"></div>
+   <h3 class="contacts-title">مخاطبان من</h3>
+   <div id="savedContacts" class="saved-contacts"><div class="empty-state">در حال بارگذاری...</div></div>
+  </div>
+ </section>
 </div>
 
 <div class="modal" id="authModal">
@@ -473,6 +559,119 @@ $("messageForm").addEventListener("submit",async e=>{
  }catch(e){$("chatNotice").textContent=e.message}
  finally{btn.disabled=false;input.focus()}
 });
+
+
+let myProfile=null;
+let pendingAvatarData=null;
+function toggleMoreMenu(){$("moreMenu").classList.toggle("show")}
+function closeMoreMenu(){$("moreMenu").classList.remove("show")}
+document.addEventListener("click",e=>{if(!e.target.closest(".menu-anchor"))closeMoreMenu()});
+async function putApi(path,data){
+ const response=await fetch(path,{method:"PUT",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(data)});
+ const result=await response.json().catch(()=>({message:"پاسخ سرور نامعتبر است."}));
+ if(!response.ok)throw new Error(result.message||"ذخیره انجام نشد.");
+ return result;
+}
+async function copyMyId(){
+ const id=myProfile?.id||currentUserId;
+ if(!id)return;
+ try{await navigator.clipboard.writeText(String(id));}
+ catch{const temp=document.createElement("textarea");temp.value=String(id);document.body.append(temp);temp.select();document.execCommand("copy");temp.remove();}
+ const n=$("profileNotice");if(n)n.textContent="شناسه کاربری کپی شد.";
+}
+function openProfile(){
+ $("profileOverlay").classList.add("show");
+ $("profilePanelTitle").textContent="پروفایل من";
+ $("profileView").style.display="block";$("contactsView").style.display="none";
+ loadMyProfile();
+}
+function openContacts(){
+ $("profileOverlay").classList.add("show");
+ $("profilePanelTitle").textContent="مخاطبان";
+ $("profileView").style.display="none";$("contactsView").style.display="block";
+ loadContacts();
+}
+function closeProfilePanels(){$("profileOverlay").classList.remove("show")}
+function setProfileAvatar(data){
+ const img=$("profileAvatar"),fallback=$("profileAvatarFallback");
+ if(data){img.src=data;img.style.display="block";fallback.style.display="none";}
+ else{img.removeAttribute("src");img.style.display="none";fallback.style.display="block";}
+}
+async function loadMyProfile(){
+ const note=$("profileNotice");note.textContent="در حال دریافت اطلاعات...";
+ try{
+  const result=await getApi("/api/profile");myProfile=result.profile;pendingAvatarData=myProfile.avatarData||null;
+  $("profileDisplayName").textContent=myProfile.fullName;
+  $("profileHandle").textContent="@"+myProfile.username;
+  $("profileRole").textContent=({student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",vip:"ویژه"}[myProfile.role]||myProfile.role);
+  $("profileFullName").value=myProfile.fullName;
+  $("profileUsername").value=myProfile.username;
+  $("profileUserId").value=myProfile.id;
+  $("profileBio").value=myProfile.bio||"";
+  $("profileCreatedAt").textContent="شناسه ثابت: "+myProfile.id+"  ·  عضویت: "+(myProfile.createdAt||"ثبت نشده");
+  $("profileAvatarFallback").textContent=initials(myProfile.fullName);
+  setProfileAvatar(pendingAvatarData);
+  note.textContent="";
+ }catch(e){note.textContent=e.message;note.className="panel-notice error"}
+}
+$("avatarFile").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)){alert("لطفاً عکس JPG، PNG یا WebP انتخاب کن.");e.target.value="";return}
+ if(file.size>8*1024*1024){alert("حجم عکس باید کمتر از ۸ مگابایت باشد.");e.target.value="";return}
+ try{
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement("canvas");const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
+  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+  pendingAvatarData=canvas.toDataURL("image/jpeg",0.78);
+  setProfileAvatar(pendingAvatarData);
+  $("profileNotice").textContent="عکس انتخاب شد؛ برای ثبت نهایی ذخیره تغییرات را بزن.";
+ }catch{ $("profileNotice").textContent="خواندن عکس انجام نشد."; }
+});
+$("profileForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=$("saveProfileBtn");btn.disabled=true;btn.textContent="در حال ذخیره...";
+ const note=$("profileNotice");note.className="panel-notice";note.textContent="";
+ try{
+  const result=await putApi("/api/profile",{fullName:$("profileFullName").value,username:$("profileUsername").value,bio:$("profileBio").value,avatarData:pendingAvatarData});
+  myProfile=result.profile;$("topUser").textContent=myProfile.fullName;
+  $("profileDisplayName").textContent=myProfile.fullName;$("profileHandle").textContent="@"+myProfile.username;
+  $("profileAvatarFallback").textContent=initials(myProfile.fullName);
+  note.textContent="پروفایل با موفقیت ذخیره شد.";
+ }catch(err){note.textContent=err.message;note.className="panel-notice error"}
+ finally{btn.disabled=false;btn.textContent="ذخیره تغییرات"}
+});
+$("addContactForm").addEventListener("submit",async e=>{
+ e.preventDefault();const id=$("contactIdInput").value.trim();const note=$("contactsNotice");note.className="panel-notice";note.textContent="";
+ try{
+  const result=await api("contacts",{userId:id});note.textContent=result.message;$("contactIdInput").value="";await loadContacts();
+ }catch(err){note.textContent=err.message;note.className="panel-notice error"}
+});
+async function loadContacts(){
+ const box=$("savedContacts");box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
+ try{
+  const data=await getApi("/api/contacts");box.textContent="";
+  if(!data.contacts.length){box.innerHTML='<div class="empty-state">هنوز مخاطبی اضافه نکرده‌ای.</div>';return}
+  data.contacts.forEach(c=>{
+   const row=document.createElement("div");row.className="saved-contact";
+   const av=document.createElement("div");av.className="avatar";
+   if(c.avatarData){const img=document.createElement("img");img.src=c.avatarData;img.alt="";img.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:14px";av.textContent="";av.append(img)}
+   else av.textContent=initials(c.fullName);
+   const meta=document.createElement("div");meta.className="person-meta";
+   const name=document.createElement("b");name.textContent=c.fullName;
+   const sub=document.createElement("small");sub.textContent="@"+c.username+" · ID: "+c.id;
+   meta.append(name,sub);
+   const actions=document.createElement("div");actions.className="contact-actions";
+   const chat=document.createElement("button");chat.textContent="پیام";chat.addEventListener("click",async()=>{closeProfilePanels();await startConversation(c.username,c.fullName)});
+   const remove=document.createElement("button");remove.textContent="حذف";remove.addEventListener("click",()=>removeContact(c.id));
+   actions.append(chat,remove);row.append(av,meta,actions);box.append(row);
+  });
+ }catch(e){box.textContent=e.message}
+}
+async function removeContact(id){
+ if(!confirm("این مخاطب از فهرستت حذف شود؟"))return;
+ try{const response=await fetch("/api/contacts/"+id,{method:"DELETE",credentials:"same-origin"});const data=await response.json();if(!response.ok)throw new Error(data.message||"حذف انجام نشد.");await loadContacts()}
+ catch(e){$("contactsNotice").textContent=e.message;$("contactsNotice").className="panel-notice error"}
+}
 
 restoreSession();
 </script>
