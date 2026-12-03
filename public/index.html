@@ -110,6 +110,10 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 .chat-bubble{max-width:min(78%,560px);padding:11px 14px;border-radius:15px;background:#1b3555;align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.9;font-size:13px}
 .chat-bubble.mine{align-self:flex-end;background:#155b69}
 .chat-bubble small{display:block;color:#b8c8d9;font-size:10px;margin-top:5px;text-align:left}
+.chat-message-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:6px}
+.chat-message-actions button{border:0;background:transparent;color:#b8c8d9;font:inherit;font-size:10px;padding:2px 0}
+.chat-message-actions button:hover{color:var(--cyan)}
+
 .message-compose{padding:14px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:flex-end}
 .message-compose textarea{resize:none;flex:1;max-height:120px;background:#09172d;color:white;border:1px solid #345070;border-radius:13px;padding:12px;outline:none}
 .message-compose textarea:focus{border-color:var(--cyan)}
@@ -563,10 +567,34 @@ async function loadMessages(silent=false){
   const box=$("messages");const oldScroll=box.scrollTop;const nearBottom=box.scrollHeight-box.clientHeight-oldScroll<100;
   box.textContent="";
   data.messages.forEach(m=>{
-   const bubble=document.createElement("div");bubble.className="chat-bubble"+(Number(m.senderId)===Number(currentUserId)?" mine":"");
+   const mine=Number(m.senderId)===Number(currentUserId);
+   const bubble=document.createElement("div");bubble.className="chat-bubble"+(mine?" mine":"");
    const body=document.createElement("div");body.textContent=m.body;
-   const meta=document.createElement("small");meta.textContent=(Number(m.senderId)===Number(currentUserId)?"شما":m.senderName)+" · "+safeTime(m.createdAt);
-   bubble.append(body,meta);box.append(bubble);
+   const meta=document.createElement("small");meta.textContent=(mine?"شما":m.senderName)+" · "+safeTime(m.createdAt);
+   bubble.append(body,meta);
+   if(mine){
+    const actions=document.createElement("div");actions.className="chat-message-actions";
+    const edit=document.createElement("button");edit.type="button";edit.textContent="ویرایش";
+    edit.addEventListener("click",async()=>{
+     const next=prompt("متن جدید پیام را وارد کن:",m.body);
+     if(next===null)return;
+     if(!next.trim()){alert("متن پیام نمی‌تواند خالی باشد.");return}
+     try{await putApi("/api/messages/"+m.id,{message:next.trim()});await loadMessages(true)}
+     catch(error){$("chatNotice").textContent=error.message}
+    });
+    const del=document.createElement("button");del.type="button";del.textContent="حذف";
+    del.addEventListener("click",async()=>{
+     if(!confirm("این پیام حذف شود؟"))return;
+     try{
+      const response=await fetch("/api/messages/"+m.id,{method:"DELETE",credentials:"same-origin"});
+      const result=await response.json().catch(()=>({message:"پاسخ سرور نامعتبر است."}));
+      if(!response.ok)throw new Error(result.message||"حذف پیام انجام نشد.");
+      await loadMessages(true);
+     }catch(error){$("chatNotice").textContent=error.message}
+    });
+    actions.append(edit,del);bubble.append(actions);
+   }
+   box.append(bubble);
   });
   if(nearBottom||!silent)box.scrollTop=box.scrollHeight;
   $("chatNotice").textContent="";
