@@ -924,7 +924,7 @@ async function handleApi(request, env) {
       const cid=Number(cr[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const uid=Number(b.userId),member=await env.DB.prepare("SELECT u.role FROM class_members m JOIN users u ON u.id=m.user_id WHERE m.class_id=? AND m.user_id=?").bind(cid,uid).first();
       if(!member)return json({success:false,message:"کاربر عضو این کلاس نیست."},400);
-      if(["creator","admin","teacher"].includes(String(member.role).toLowerCase()))return json({success:false,message:"این نقش قابل تبدیل به نماینده نیست."},400);
+      if(!["student","representative"].includes(String(member.role).toLowerCase()))return json({success:false,message:"فقط دانش‌آموز می‌تواند نماینده کلاس شود."},400);
       const old=await env.DB.prepare("SELECT user_id FROM class_representatives WHERE class_id=?").bind(cid).first();
       await env.DB.prepare("INSERT INTO class_representatives(class_id,user_id,assigned_by) VALUES(?,?,?) ON CONFLICT(class_id) DO UPDATE SET user_id=excluded.user_id,assigned_by=excluded.assigned_by,assigned_at=CURRENT_TIMESTAMP").bind(cid,uid,me.id).run();
       if(old&&Number(old.user_id)!==uid){const still=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=?").bind(old.user_id).first();if(!still)await env.DB.prepare("UPDATE users SET role='student' WHERE id=? AND role='representative'").bind(old.user_id).run();}
@@ -1072,6 +1072,9 @@ async function handleApi(request, env) {
       if(assignedRep)return json({success:false,message:"ابتدا نمایندگی این کاربر را از بخش کلاس‌ها بردار."},409);
       if(role==="admin"&&String(me.role).toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند مدیر تعیین کند."},403);
       if(targetId===me.id)return json({success:false,message:"نقش حساب خودت را از این بخش تغییر نده."},400);
+      const target=await env.DB.prepare("SELECT role FROM users WHERE id=?").bind(targetId).first();
+      if(!target)return json({success:false,message:"کاربر پیدا نشد."},404);
+      if(["creator","admin"].includes(String(target.role).toLowerCase())&&String(me.role).toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند نقش مدیر یا سازنده را تغییر دهد."},403);
       await env.DB.prepare("UPDATE users SET role=? WHERE id=?").bind(role,targetId).run();
       return json({success:true,message:"نقش کاربر به‌روزرسانی شد."});
     }
@@ -1156,6 +1159,7 @@ async function handleApi(request, env) {
     if (method === "GET" && path === "/api/platform/groups") {
       let group=await env.DB.prepare("SELECT id FROM school_groups WHERE title='کلاس 8/2' ORDER BY id LIMIT 1").first();
       if(!group){const owner=await env.DB.prepare("SELECT id FROM users WHERE role='creator' ORDER BY id LIMIT 1").first();const ownerId=Number(owner?.id||me.id);const ins=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind("کلاس 8/2","گروه گفت‌وگو و هماهنگی کلاس هشتم / ۲",ownerId).run();group={id:ins.meta.last_row_id};await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.id,ownerId).run();}
+      if(group)await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,created_by FROM school_groups WHERE id=?").bind(group.id).run();
       const rows=await env.DB.prepare("SELECT g.id,g.title,g.description,u.full_name AS ownerName,(SELECT COUNT(*) FROM school_group_members gm WHERE gm.group_id=g.id) AS memberCount,EXISTS(SELECT 1 FROM school_group_members m WHERE m.group_id=g.id AND m.user_id=?) AS isMember FROM school_groups g JOIN users u ON u.id=g.created_by ORDER BY CASE WHEN g.title='کلاس 8/2' THEN 0 ELSE 1 END,g.id DESC").bind(me.id).all();
       return json({success:true,groups:rows.results||[]});
     }
