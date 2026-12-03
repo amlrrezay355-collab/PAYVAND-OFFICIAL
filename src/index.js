@@ -13,46 +13,53 @@ const json = (data, status = 200, extraHeaders = {}) =>
   });
 
 async function hashPassword(password, saltHex = null) {
-  const encoder = new TextEncoder();
+  let stage = "PASSWORD_SALT";
+  try {
+    const encoder = new TextEncoder();
 
-  const salt = saltHex
-    ? Uint8Array.from(
-        saltHex.match(/.{2}/g),
-        x => parseInt(x, 16)
-      )
-    : crypto.getRandomValues(new Uint8Array(16));
+    const salt = saltHex
+      ? Uint8Array.from(
+          saltHex.match(/.{2}/g),
+          x => parseInt(x, 16)
+        )
+      : crypto.getRandomValues(new Uint8Array(16));
 
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
+    stage = "PASSWORD_IMPORT_KEY";
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
 
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations: 310000,
-      hash: "SHA-256"
-    },
-    key,
-    256
-  );
+    stage = "PASSWORD_DERIVE_BITS";
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt,
+        iterations: 310000,
+        hash: "SHA-256"
+      },
+      key,
+      256
+    );
 
-  const hash = Array.from(new Uint8Array(bits))
-    .map(x => x.toString(16).padStart(2, "0"))
-    .join("");
+    stage = "PASSWORD_FORMAT";
+    const hash = Array.from(new Uint8Array(bits))
+      .map(x => x.toString(16).padStart(2, "0"))
+      .join("");
 
-  const saltString = Array.from(salt)
-    .map(x => x.toString(16).padStart(2, "0"))
-    .join("");
+    const saltString = Array.from(salt)
+      .map(x => x.toString(16).padStart(2, "0"))
+      .join("");
 
-  return {
-    hash,
-    salt: saltString
-  };
+    return { hash, salt: saltString };
+  } catch (error) {
+    const wrapped = new Error(stage);
+    wrapped.name = error?.name || "PasswordHashError";
+    throw wrapped;
+  }
 }
 
 async function sha256(value) {
@@ -222,7 +229,9 @@ async function handleApi(request, env) {
       const errorText = String(error?.message || "").toLowerCase();
       let diagnostic = registrationStage;
 
-      if (errorText.includes("no such table")) diagnostic += "_TABLE_MISSING";
+      if (error?.message && String(error.message).startsWith("PASSWORD_")) {
+        diagnostic = String(error.message) + "_" + String(error.name || "ERROR").toUpperCase();
+      } else if (errorText.includes("no such table")) diagnostic += "_TABLE_MISSING";
       else if (errorText.includes("no such column")) diagnostic += "_COLUMN_MISSING";
       else if (errorText.includes("unique")) diagnostic += "_DUPLICATE_VALUE";
       else if (errorText.includes("constraint")) diagnostic += "_CONSTRAINT_FAILURE";
