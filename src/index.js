@@ -2,19 +2,24 @@
 const COOKIE_NAME = "payvand_session";
 const SESSION_DAYS = 7;
 
-const json = (data, status = 200) =>
+const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      ...extraHeaders
     }
   });
 
-async function hashPassword(password, saltHex) {
+async function hashPassword(password, saltHex = null) {
   const encoder = new TextEncoder();
+
   const salt = saltHex
-    ? Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16))
+    ? Uint8Array.from(
+        saltHex.match(/.{2}/g),
+        x => parseInt(x, 16)
+      )
     : crypto.getRandomValues(new Uint8Array(16));
 
   const key = await crypto.subtle.importKey(
@@ -26,7 +31,12 @@ async function hashPassword(password, saltHex) {
   );
 
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: 310000,
+      hash: "SHA-256"
+    },
     key,
     256
   );
@@ -39,7 +49,10 @@ async function hashPassword(password, saltHex) {
     .map(x => x.toString(16).padStart(2, "0"))
     .join("");
 
-  return { hash, salt: saltString };
+  return {
+    hash,
+    salt: saltString
+  };
 }
 
 async function sha256(value) {
@@ -47,6 +60,7 @@ async function sha256(value) {
     "SHA-256",
     new TextEncoder().encode(value)
   );
+
   return Array.from(new Uint8Array(data))
     .map(x => x.toString(16).padStart(2, "0"))
     .join("");
@@ -54,9 +68,15 @@ async function sha256(value) {
 
 function getCookie(request, name) {
   const cookie = request.headers.get("Cookie") || "";
-  const item = cookie.split(";").map(x => x.trim())
+
+  const item = cookie
+    .split(";")
+    .map(x => x.trim())
     .find(x => x.startsWith(name + "="));
-  return item ? item.slice(name.length + 1) : null;
+
+  return item
+    ? item.slice(name.length + 1)
+    : null;
 }
 
 function sessionCookie(token, maxAge) {
@@ -65,20 +85,26 @@ function sessionCookie(token, maxAge) {
 
 async function getUser(request, env) {
   const token = getCookie(request, COOKIE_NAME);
+
   if (!token) return null;
 
   const tokenHash = await sha256(token);
 
-  const result = await env.DB.prepare(`
-    SELECT u.id, u.full_name, u.username, u.role, u.school_id
+  return await env.DB.prepare(`
+    SELECT
+      u.id,
+      u.full_name,
+      u.username,
+      u.role,
+      u.school_id
     FROM user_sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?
       AND s.expires_at > datetime('now')
       AND u.is_active = 1
-  `).bind(tokenHash).first();
-
-  return result || null;
+  `)
+    .bind(tokenHash)
+    .first();
 }
 
 async function handleApi(request, env) {
@@ -87,24 +113,39 @@ async function handleApi(request, env) {
   const method = request.method;
 
   if (method === "GET" && path === "/api/health") {
-    return json({ success: true, app: "PAYVAND", server: "active" });
+    return json({
+      success: true,
+      app: "PAYVAND",
+      server: "active"
+    });
   }
 
+  // REGISTER
   if (method === "POST" && path === "/api/register") {
     let body;
+
     try {
       body = await request.json();
     } catch {
-      return json({ success: false, message: "اطلاعات ارسالی معتبر نیست." }, 400);
+      return json({
+        success: false,
+        message: "اطلاعات ارسالی معتبر نیست."
+      }, 400);
     }
 
     const fullName = String(body.fullName || "").trim();
-    const username = String(body.username || "").trim().toLowerCase();
+    const username = String(body.username || "")
+      .trim()
+      .toLowerCase();
+
     const password = String(body.password || "");
     const phone = String(body.phone || "").trim() || null;
 
     if (fullName.length < 2 || fullName.length > 80) {
-      return json({ success: false, message: "نام باید بین ۲ تا ۸۰ حرف باشد." }, 400);
+      return json({
+        success: false,
+        message: "نام باید بین ۲ تا ۸۰ حرف باشد."
+      }, 400);
     }
 
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
@@ -122,94 +163,152 @@ async function handleApi(request, env) {
     }
 
     if (phone && phone.length > 20) {
-      return json({ success: false, message: "شماره تلفن معتبر نیست." }, 400);
-    }
-
-    const existing = await env.DB.prepare(
-      "SELECT id FROM users WHERE username = ? OR (? IS NOT NULL AND phone = ?) LIMIT 1"
-    ).bind(username, phone, phone).first();
-
-    if (existing) {
       return json({
         success: false,
-        message: "این نام کاربری یا شماره تلفن قبلاً ثبت شده است."
-      }, 409);
+        message: "شماره تلفن معتبر نیست."
+      }, 400);
     }
 
-    const passwordData = await hashPassword(password);
-
     try {
+      const existing = await env.DB.prepare(`
+        SELECT id
+        FROM users
+        WHERE username = ?
+           OR (? IS NOT NULL AND phone = ?)
+        LIMIT 1
+      `)
+        .bind(username, phone, phone)
+        .first();
+
+      if (existing) {
+        return json({
+          success: false,
+          message: "این نام کاربری یا شماره تلفن قبلاً ثبت شده است."
+        }, 409);
+      }
+
+      const passwordData = await hashPassword(password);
+
       const result = await env.DB.prepare(`
-        INSERT INTO users
-          (full_name, username, phone, password_hash, role, is_active)
+        INSERT INTO users (
+          full_name,
+          username,
+          phone,
+          password_hash,
+          role,
+          is_active
+        )
         VALUES (?, ?, ?, ?, 'student', 1)
-      `).bind(
-        fullName,
-        username,
-        phone,
-        `${passwordData.salt}:${passwordData.hash}`
-      ).run();
+      `)
+        .bind(
+          fullName,
+          username,
+          phone,
+          `${passwordData.salt}:${passwordData.hash}`
+        )
+        .run();
 
       return json({
         success: true,
         message: "ثبت‌نام با موفقیت انجام شد.",
         userId: result.meta.last_row_id
       }, 201);
-    } catch {
-      return json({
-        success: false,
-        message: "ثبت‌نام انجام نشد. دوباره تلاش کن."
-      }, 500);
+
+    } catch (error) {
+      console.error(
+        "PAYVAND REGISTRATION ERROR:",
+        error
+      );
+
+      throw error;
     }
   }
 
+  // LOGIN
   if (method === "POST" && path === "/api/login") {
     let body;
+
     try {
       body = await request.json();
     } catch {
-      return json({ success: false, message: "اطلاعات ارسالی معتبر نیست." }, 400);
+      return json({
+        success: false,
+        message: "اطلاعات ارسالی معتبر نیست."
+      }, 400);
     }
 
-    const username = String(body.username || "").trim().toLowerCase();
+    const username = String(body.username || "")
+      .trim()
+      .toLowerCase();
+
     const password = String(body.password || "");
 
     if (!username || !password) {
-      return json({ success: false, message: "نام کاربری و رمز عبور را وارد کن." }, 400);
+      return json({
+        success: false,
+        message: "نام کاربری و رمز عبور را وارد کن."
+      }, 400);
     }
 
     const user = await env.DB.prepare(`
-      SELECT id, full_name, username, password_hash, role, school_id
+      SELECT
+        id,
+        full_name,
+        username,
+        password_hash,
+        role,
+        school_id
       FROM users
-      WHERE username = ? AND is_active = 1
-    `).bind(username).first();
+      WHERE username = ?
+        AND is_active = 1
+    `)
+      .bind(username)
+      .first();
 
     if (!user || !user.password_hash.includes(":")) {
-      return json({ success: false, message: "نام کاربری یا رمز عبور اشتباه است." }, 401);
+      return json({
+        success: false,
+        message: "نام کاربری یا رمز عبور اشتباه است."
+      }, 401);
     }
 
     const [salt, savedHash] = user.password_hash.split(":");
+
     const calculated = await hashPassword(password, salt);
 
     if (calculated.hash !== savedHash) {
-      return json({ success: false, message: "نام کاربری یا رمز عبور اشتباه است." }, 401);
+      return json({
+        success: false,
+        message: "نام کاربری یا رمز عبور اشتباه است."
+      }, 401);
     }
 
-    const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const tokenBytes = crypto.getRandomValues(
+      new Uint8Array(32)
+    );
+
     const token = Array.from(tokenBytes)
       .map(x => x.toString(16).padStart(2, "0"))
       .join("");
 
     const tokenHash = await sha256(token);
-    const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000)
-      .toISOString();
+
+    const expiresAt = new Date(
+      Date.now() + SESSION_DAYS * 86400000
+    ).toISOString();
 
     await env.DB.prepare(`
-      INSERT INTO user_sessions (user_id, token_hash, expires_at)
+      INSERT INTO user_sessions (
+        user_id,
+        token_hash,
+        expires_at
+      )
       VALUES (?, ?, ?)
-    `).bind(user.id, tokenHash, expiresAt).run();
+    `)
+      .bind(user.id, tokenHash, expiresAt)
+      .run();
 
-    return new Response(JSON.stringify({
+    return json({
       success: true,
       message: "ورود موفق بود.",
       user: {
@@ -219,19 +318,23 @@ async function handleApi(request, env) {
         role: user.role,
         schoolId: user.school_id
       }
-    }), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-        "Set-Cookie": sessionCookie(token, SESSION_DAYS * 86400)
-      }
+    }, 200, {
+      "Set-Cookie": sessionCookie(
+        token,
+        SESSION_DAYS * 86400
+      )
     });
   }
 
+  // CURRENT USER
   if (method === "GET" && path === "/api/me") {
     const user = await getUser(request, env);
+
     if (!user) {
-      return json({ success: false, message: "وارد حساب نشده‌ای." }, 401);
+      return json({
+        success: false,
+        message: "وارد حساب نشده‌ای."
+      }, 401);
     }
 
     return json({
@@ -246,28 +349,31 @@ async function handleApi(request, env) {
     });
   }
 
+  // LOGOUT
   if (method === "POST" && path === "/api/logout") {
     const token = getCookie(request, COOKIE_NAME);
 
     if (token) {
-      await env.DB.prepare(
-        "DELETE FROM user_sessions WHERE token_hash = ?"
-      ).bind(await sha256(token)).run();
+      await env.DB.prepare(`
+        DELETE FROM user_sessions
+        WHERE token_hash = ?
+      `)
+        .bind(await sha256(token))
+        .run();
     }
 
-    return new Response(JSON.stringify({
+    return json({
       success: true,
       message: "از حساب خارج شدی."
-    }), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Set-Cookie": sessionCookie("", 0),
-        "Cache-Control": "no-store"
-      }
+    }, 200, {
+      "Set-Cookie": sessionCookie("", 0)
     });
   }
 
-  return json({ success: false, message: "مسیر موردنظر پیدا نشد." }, 404);
+  return json({
+    success: false,
+    message: "مسیر موردنظر پیدا نشد."
+  }, 404);
 }
 
 export default {
@@ -278,7 +384,8 @@ export default {
       try {
         return await handleApi(request, env);
       } catch (error) {
-        console.error("PAYVAND API error:", error);
+        console.error("PAYVAND API ERROR:", error);
+
         return json({
           success: false,
           message: "خطای داخلی سرور رخ داد."
