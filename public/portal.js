@@ -80,9 +80,13 @@ async function render(key){
    content+=items.length?items.map(g=>'<article class="portal-card"><h3>'+esc(g.title)+' · #'+g.id+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><div class="portal-actions">'+(g.isMember?'<button class="btn primary" data-group="'+g.id+'">ورود به گفت‌وگو</button><button class="btn secondary" data-group-members="'+g.id+'">اعضای گروه</button>':'<button class="btn primary" data-join-group="'+g.id+'">عضویت در گروه</button>')+'</div></article>').join(""):empty("گروهی وجود ندارد.");
    content+='</div>';
   }else if(key==="announcements"){
-   const d=await request("announcements");title="اطلاعیه‌ها";desc="خبرها و اطلاع‌رسانی‌های مدرسه";
-   if(teacher())content+='<div class="portal-form">'+field("عنوان اطلاعیه","annTitle","عنوان")+textArea("متن اطلاعیه","annBody","متن کامل")+'<div class="wide">'+button("انتشار اطلاعیه","publishAnnBtn")+'</div></div>';
-   const items=d.announcements||[];content+='<div class="portal-list">'+(items.length?items.map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join(""):empty("اطلاعیه‌ای وجود ندارد."))+'</div>';
+   const pair=await Promise.all([request("announcements"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];
+   title="اعلان‌ها و اطلاعیه‌ها";desc="اطلاع‌رسانی رسمی پیوند";
+   if(teacher()){
+    const audienceUi=portalUser.role==="creator"?'<label>محدوده اعلان<select id="annAudience"><option value="all">سراسری · همه کاربران</option><option value="class">فقط یک کلاس</option></select></label>':'<input id="annAudience" type="hidden" value="class">';
+    content+='<div class="portal-form">'+field("عنوان اعلان","annTitle","عنوان مهم")+textArea("متن اعلان","annBody","پیام را واضح و کامل بنویس")+audienceUi+'<label id="annClassWrap">کلاس<select id="annClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label><div class="wide">'+button("انتشار اعلان","publishAnnBtn")+'</div><p class="portal-muted">اعلان سراسری فقط توسط سازنده منتشر می‌شود.</p></div>';
+   }
+   const items=d.announcements||[];content+='<div class="portal-list">'+(items.length?items.map(a=>'<article class="portal-card announcement-card '+(a.isRead?"is-read":"is-unread")+'"><div class="announcement-top"><span class="portal-chip">'+(a.audience==="all"?"اعلان سراسری":"اعلان کلاسی")+'</span><span class="portal-muted">'+(a.isRead?"خوانده‌شده":"جدید")+'</span></div><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small>'+(a.isRead?"":'<div class="portal-actions"><button class="btn secondary" data-read-announcement="'+a.id+'">علامت‌گذاری به‌عنوان خوانده‌شده</button></div>')+'</article>').join(""):empty("اعلانی وجود ندارد."))+'</div>';
   }else if(key==="assignments"){
    const pair=await Promise.all([request("assignments"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];
    title="تکالیف";desc="تکالیف رسمی معلم و پاسخ‌های دانش‌آموزان";
@@ -143,7 +147,8 @@ function bindActions(){
  if(b.id==="joinClassBtn"){await request("classes/join","POST",{code:$p("joinClassCode").value});alert("به کلاس پیوستی.");go("classes")}
  if(b.id==="createGroupBtn"){await request("groups","POST",{title:$p("groupTitle").value,description:$p("groupDescription").value});go("groups")}
  if(b.id==="joinGroupBtn"){await request("groups/"+$p("joinGroupId").value+"/join","POST",{});alert("عضویت در گروه انجام شد.");go("groups")}
- if(b.id==="publishAnnBtn"){await request("announcements","POST",{title:$p("annTitle").value,body:$p("annBody").value});alert("اطلاعیه منتشر شد.");go("announcements")}
+ if(b.dataset.readAnnouncement){await request("announcements/"+b.dataset.readAnnouncement+"/read","POST",{});go("announcements")}
+ if(b.id==="publishAnnBtn"){const audience=$p("annAudience")?.value||"class";await request("announcements","POST",{title:$p("annTitle").value,body:$p("annBody").value,audience,classId:$p("annClass")?.value});alert("اعلان منتشر شد.");go("announcements")}
  if(b.id==="createAssignmentBtn"){await request("assignments","POST",{classId:$p("assignmentClass").value,title:$p("assignmentTitle").value,description:$p("assignmentDescription").value,dueAt:$p("assignmentDue").value});alert("تکلیف ثبت شد.");go("assignments")}
  if(b.id==="createQuizBtn"){const opts=$p("quizOptions").value.split("|").map(x=>x.trim()).filter(Boolean);const correct=Number($p("quizCorrect").value)-1;await request("quizzes","POST",{title:$p("quizTitle").value,description:$p("quizDescription").value,questions:[{prompt:$p("quizQuestion").value,options:opts,correctIndex:correct}]});alert("آزمون ساخته شد.");go("quizzes")}
  if(b.id==="addTimetableBtn"){await request("timetable","POST",{classId:$p("timeClass").value,weekday:$p("timeDay").value,subject:$p("timeSubject").value,room:$p("timeRoom").value,startTime:$p("timeStart").value,endTime:$p("timeEnd").value});alert("برنامه ثبت شد.");go("timetable")}
