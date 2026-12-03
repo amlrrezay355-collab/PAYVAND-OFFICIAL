@@ -691,6 +691,37 @@ async function handleApi(request, env) {
     return json({success:true,message:{id:saved.meta.last_row_id,body:message,senderId:me.id,senderName:me.full_name,createdAt:new Date().toISOString()}},201);
   }
 
+
+  // CHAT: edit or delete only the current user's own message
+  const messageAction = path.match(/^\/api\/messages\/(\d+)$/);
+  if (messageAction && (method === "PUT" || method === "DELETE")) {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureChatTables(env);
+    const messageId = Number(messageAction[1]);
+    if (!Number.isSafeInteger(messageId) || messageId < 1) return json({success:false,message:"شناسه پیام معتبر نیست."},400);
+    const existing = await env.DB.prepare(
+      "SELECT id,conversation_id AS conversationId,sender_id AS senderId FROM chat_messages WHERE id=?"
+    ).bind(messageId).first();
+    if (!existing) return json({success:false,message:"پیام پیدا نشد."},404);
+    const member = await env.DB.prepare(
+      "SELECT 1 AS ok FROM conversation_members WHERE conversation_id=? AND user_id=?"
+    ).bind(existing.conversationId,me.id).first();
+    if (!member || Number(existing.senderId) !== Number(me.id)) {
+      return json({success:false,message:"فقط می‌توانی پیام خودت را تغییر بدهی یا حذف کنی."},403);
+    }
+    if (method === "PUT") {
+      let body;
+      try { body = await request.json(); } catch { return json({success:false,message:"درخواست نامعتبر است."},400); }
+      const message = String(body.message || "").trim();
+      if (!message || message.length > 4000) return json({success:false,message:"متن پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد."},400);
+      await env.DB.prepare("UPDATE chat_messages SET body=? WHERE id=? AND sender_id=?").bind(message,messageId,me.id).run();
+      return json({success:true,message:"پیام ویرایش شد."});
+    }
+    await env.DB.prepare("DELETE FROM chat_messages WHERE id=? AND sender_id=?").bind(messageId,me.id).run();
+    return json({success:true,message:"پیام حذف شد."});
+  }
+
   return json({
     success: false,
     message: "مسیر موردنظر پیدا نشد."
