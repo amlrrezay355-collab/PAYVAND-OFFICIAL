@@ -215,12 +215,23 @@ async function handleApi(request, env) {
       }, 201);
 
     } catch (error) {
-      console.error(
-        "PAYVAND REGISTRATION ERROR:",
-        error
-      );
+      const errorText = String(error?.message || "").toLowerCase();
+      let diagnostic = "UNKNOWN";
 
-      throw error;
+      if (errorText.includes("no such table")) diagnostic = "TABLE_MISSING";
+      else if (errorText.includes("no such column")) diagnostic = "COLUMN_MISSING";
+      else if (errorText.includes("unique")) diagnostic = "DUPLICATE_VALUE";
+      else if (errorText.includes("constraint")) diagnostic = "CONSTRAINT_FAILURE";
+      else if (errorText.includes("binding")) diagnostic = "DATABASE_BINDING";
+      else if (errorText.includes("crypto") || errorText.includes("subtle")) diagnostic = "CRYPTO_ERROR";
+
+      console.error("PAYVAND REGISTRATION ERROR:", error);
+
+      return json({
+        success: false,
+        message: "ثبت‌نام انجام نشد؛ کد تشخیصی خطا را برای پشتیبانی ارسال کن.",
+        diagnostic
+      }, 500);
     }
   }
 
