@@ -129,11 +129,34 @@ async function handleApi(request, env) {
       results.pbkdf2Import = "OK";
       try {
         await crypto.subtle.deriveBits(
-          { name: "PBKDF2", salt: new Uint8Array(16), iterations: 2, hash: "SHA-256" },
+          { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
           pbkdfKey,
           256
         );
         results.pbkdf2Derive = "OK";
+      } catch (error) {
+        results.pbkdf2Derive = error?.name || "ERROR";
+      }
+    } catch (error) {
+      results.pbkdf2Import = error?.name || "ERROR";
+    }
+    try {
+      const keyForDeriveKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode("payvand-check"),
+        { name: "PBKDF2" },
+        false,
+        ["deriveKey"]
+      );
+      const derivedKey = await crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
+        keyForDeriveKey,
+        { name: "HMAC", hash: "SHA-256", length: 256 },
+        true,
+        ["sign"]
+      );
+      await crypto.subtle.exportKey("raw", derivedKey);
+      results.pbkdf2DeriveKey = "OK";
       } catch (error) {
         results.pbkdf2Derive = error?.name || "ERROR";
       }
