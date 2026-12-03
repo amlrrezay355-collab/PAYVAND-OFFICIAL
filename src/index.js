@@ -190,6 +190,7 @@ async function ensurePlatformTables(env) {
       author_id INTEGER NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS announcement_reads(announcement_id INTEGER NOT NULL,user_id INTEGER NOT NULL,read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(announcement_id,user_id))"),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_assignments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       class_id INTEGER NOT NULL,
@@ -970,10 +971,21 @@ async function handleApi(request, env) {
 
     if (method === "GET" && path === "/api/platform/announcements") {
       const rows=await env.DB.prepare(`SELECT a.id,a.title,a.body,a.audience,a.class_id AS classId,a.created_at AS createdAt,
-        u.full_name AS authorName FROM school_announcements a JOIN users u ON u.id=a.author_id
+        u.full_name AS authorName,CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS isRead
+        FROM school_announcements a JOIN users u ON u.id=a.author_id
+        LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=?
         WHERE a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
-        ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id).all();
+        ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id,me.id).all();
       return json({success:true,announcements:rows.results||[]});
+    }
+
+    const announcementRead=path.match(/^\/api\/platform\/announcements\/(\d+)\/read$/);
+    if(announcementRead&&method==="POST"){
+      const id=Number(announcementRead[1]);
+      const allowed=await env.DB.prepare(`SELECT a.id FROM school_announcements a WHERE a.id=? AND (a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?))`).bind(id,me.id,me.id).first();
+      if(!allowed)return json({success:false,message:"این اطلاعیه در دسترس شما نیست."},404);
+      await env.DB.prepare("INSERT OR IGNORE INTO announcement_reads(announcement_id,user_id) VALUES(?,?)").bind(id,me.id).run();
+      return json({success:true});
     }
 
     if (method === "POST" && path === "/api/platform/announcements") {
@@ -981,10 +993,14 @@ async function handleApi(request, env) {
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const title=String(b.title||"").trim(),body=String(b.body||"").trim();
       if(title.length<2||title.length>120||body.length<2||body.length>5000)return json({success:false,message:"عنوان یا متن اطلاعیه معتبر نیست."},400);
-      const audience=b.audience==="class"?"class":"all",classId=audience==="class"?Number(b.classId)||null:null;
-      if(audience==="class"&&(!classId||!isPlatformManager(me))){
-        const owns=classId?await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND teacher_id=?").bind(classId,me.id).first():null;
-        if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
+      const isCreator=String(me.role||"").toLowerCase()==="creator";
+      const audience=isCreator&&b.audience==="all"?"all":"class";
+      const classId=audience==="class"?Number(b.classId)||null:null;
+      if(audience==="all"&&!isCreator)return json({success:false,message:"فقط سازنده می‌تواند اعلان سراسری منتشر کند."},403);
+      if(audience==="class"){
+        if(!classId)return json({success:false,message:"کلاس اعلان را انتخاب کن."},400);
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        if(!owns)return json({success:false,message:"اجازه انتشار در این کلاس را نداری."},403);
       }
       const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
       return json({success:true,id:result.meta.last_row_id,message:"اطلاعیه منتشر شد."},201);
