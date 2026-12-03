@@ -118,9 +118,14 @@ async function render(key){
 }
 async function showGroupChat(gid){
  const d=await request("groups/"+gid+"/messages");
- const area=page("گفت‌وگوی گروه","پیام‌های اعضای گروه",'<div id="groupMessages" class="portal-message-list">'+d.messages.map(m=>'<div class="portal-message">'+esc(m.body)+'<small>'+esc(m.senderName)+' · '+esc(m.createdAt)+'</small></div>').join("")+'</div><div class="portal-inline"><input id="groupMessageInput" placeholder="پیام گروه..."><button class="btn primary" data-send-group="'+gid+'">ارسال</button></div>');
+ const groups=await request("groups");
+ const group=(groups.groups||[]).find(x=>Number(x.id)===Number(gid))||{title:"گروه",description:""};
+ const area=page("گفت‌وگوی گروه","پیام‌رسان گروهی پیوند",'<section class="group-chat-shell"><header class="group-chat-head"><div class="group-chat-identity"><div class="group-chat-avatar">👥</div><div><h2>'+esc(group.title)+'</h2><small>'+esc(group.description||"گفت‌وگوی اعضای گروه")+'</small></div></div><div class="group-chat-menu-wrap"><button class="group-more-btn" id="groupMoreBtn" type="button" aria-label="گزینه‌های گروه">⋮</button><div class="group-more-menu" id="groupMoreMenu"><button type="button" data-group-members="'+gid+'">👥 مشاهده اعضا</button><button type="button" data-group-info="'+gid+'">ℹ اطلاعات گروه</button><button type="button" data-leave-group="'+gid+'">خروج از گروه</button></div></div></header><div class="group-chat-messages" id="groupMessages">'+(d.messages||[]).map(m=>'<article class="group-bubble '+(Number(m.senderId)===Number(portalUser.id)?"mine":"")+'"><b>'+esc(m.senderName)+'</b><div>'+esc(m.body)+'</div><small>'+esc(m.createdAt)+'</small></article>').join("")+'</div><form class="group-compose" id="groupCompose"><input id="groupMessageInput" maxlength="4000" placeholder="پیام بنویس..." autocomplete="off" required><button class="btn primary" type="submit">ارسال</button></form></section>');
  const box=area.querySelector("#groupMessages");if(box)box.scrollTop=box.scrollHeight;
+ area.querySelector("#groupMoreBtn")?.addEventListener("click",()=>area.querySelector("#groupMoreMenu")?.classList.toggle("show"));
+ area.querySelector("#groupCompose")?.addEventListener("submit",async ev=>{ev.preventDefault();const input=area.querySelector("#groupMessageInput"),body=input.value.trim();if(!body)return;const send=ev.submitter;send.disabled=true;try{await request("groups/"+gid+"/messages","POST",{body});await showGroupChat(gid)}catch(err){alert(err.message)}finally{send.disabled=false}});
 }
+
 function bindActions(){
  const w=$p("portalWorkspace");
  w.addEventListener("click",async ev=>{
