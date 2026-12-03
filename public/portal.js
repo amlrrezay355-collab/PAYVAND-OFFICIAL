@@ -50,7 +50,7 @@ async function render(key){
   page("سلام، "+(portalUser.fullName||portalUser.username),"نقش شما: "+(labels[portalUser.role]||portalUser.role),""
    +'<div class="portal-grid">'+cards.map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>'
    +'<div class="portal-card"><h3>به پیوند خوش آمدی</h3><p>محیط یکپارچه ارتباط و آموزش؛ از نوار کناری بخش موردنظر را باز کن.</p><span class="portal-chip">حساب امن</span><span class="portal-chip">ذخیره‌سازی مرکزی</span><span class="portal-chip">دسترسی بر اساس نقش</span></div>'
-   +'<h3>آخرین اطلاعیه‌ها</h3><div class="portal-list">'+(d.announcements||[]).map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join("")+(d.announcements||[]).length?"":empty("هنوز اطلاعیه‌ای منتشر نشده است.")+'</div>');
+   +'<h3>آخرین اطلاعیه‌ها</h3><div class="portal-list">'+((d.announcements||[]).map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join("")||empty("هنوز اطلاعیه‌ای منتشر نشده است."))+'</div>');
  }else if(key==="classes"){
   const d=await request("classes");portalClasses=d.classes||[];
   const can=teacher();
