@@ -100,6 +100,37 @@ async function getUser(request, env) {
     .first();
 }
 
+
+async function ensureChatTables(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL DEFAULT 'direct',
+      title TEXT,
+      direct_key TEXT UNIQUE,
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversation_members (
+      conversation_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (conversation_id, user_id)
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL,
+      sender_id INTEGER NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
+      ON chat_messages(conversation_id, id)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_conversation_members_user
+      ON conversation_members(user_id, conversation_id)`)
+  ]);
+}
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -445,6 +476,110 @@ async function handleApi(request, env) {
     }, 200, {
       "Set-Cookie": sessionCookie("", 0)
     });
+  }
+
+
+  // CHAT: search registered users
+  if (method === "GET" && path === "/api/users/search") {
+    const me = await getUser(request, env);
+    if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
+    const q = (url.searchParams.get("q") || "").trim().slice(0,60);
+    if (q.length < 2) return json({ success:true, users:[] });
+    const users = await env.DB.prepare(`
+      SELECT id, full_name AS fullName, username, role
+      FROM users
+      WHERE is_active = 1 AND id <> ?
+        AND (username LIKE ? OR full_name LIKE ?)
+      ORDER BY full_name LIMIT 20
+    `).bind(me.id, "%" + q + "%", "%" + q + "%").all();
+    return json({ success:true, users:users.results || [] });
+  }
+
+  // CHAT: list conversations
+  if (method === "GET" && path === "/api/conversations") {
+    const me = await getUser(request, env);
+    if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
+    await ensureChatTables(env);
+    const rows = await env.DB.prepare(`
+      SELECT c.id, c.type, c.title, c.created_at AS createdAt,
+        (SELECT u.full_name FROM conversation_members cm
+          JOIN users u ON u.id = cm.user_id
+          WHERE cm.conversation_id=c.id AND cm.user_id<>? LIMIT 1) AS otherName,
+        (SELECT u.username FROM conversation_members cm
+          JOIN users u ON u.id = cm.user_id
+          WHERE cm.conversation_id=c.id AND cm.user_id<>? LIMIT 1) AS otherUsername,
+        (SELECT m.body FROM chat_messages m WHERE m.conversation_id=c.id
+          ORDER BY m.id DESC LIMIT 1) AS lastMessage,
+        (SELECT m.created_at FROM chat_messages m WHERE m.conversation_id=c.id
+          ORDER BY m.id DESC LIMIT 1) AS lastAt
+      FROM conversations c
+      JOIN conversation_members mine ON mine.conversation_id=c.id
+      WHERE mine.user_id=?
+      ORDER BY COALESCE(lastAt,c.created_at) DESC LIMIT 100
+    `).bind(me.id,me.id,me.id).all();
+    return json({ success:true, conversations:rows.results || [] });
+  }
+
+  // CHAT: open or create a private conversation by username
+  if (method === "POST" && path === "/api/conversations") {
+    const me = await getUser(request, env);
+    if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
+    await ensureChatTables(env);
+    let body;
+    try { body=await request.json(); } catch { return json({success:false,message:"درخواست نامعتبر است."},400); }
+    const username=String(body.username || "").trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) return json({success:false,message:"نام کاربری معتبر نیست."},400);
+    const other=await env.DB.prepare("SELECT id,full_name AS fullName,username FROM users WHERE username=? AND is_active=1").bind(username).first();
+    if (!other) return json({success:false,message:"کاربری با این نام پیدا نشد."},404);
+    if (other.id===me.id) return json({success:false,message:"نمی‌توانی با خودت گفت‌وگو بسازی."},400);
+    const directKey=[me.id,other.id].sort((a,b)=>a-b).join(":");
+    let conv=await env.DB.prepare("SELECT id FROM conversations WHERE direct_key=?").bind(directKey).first();
+    if (!conv) {
+      const created=await env.DB.prepare("INSERT OR IGNORE INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
+      conv=await env.DB.prepare("SELECT id FROM conversations WHERE direct_key=?").bind(directKey).first();
+      if (conv) {
+        await env.DB.batch([
+          env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(conv.id,me.id),
+          env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(conv.id,other.id)
+        ]);
+      }
+    }
+    return json({success:true,conversationId:conv.id,other:{fullName:other.fullName,username:other.username}});
+  }
+
+  // CHAT: fetch messages (membership checked)
+  if (method === "GET" && path === "/api/messages") {
+    const me = await getUser(request, env);
+    if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
+    await ensureChatTables(env);
+    const conversationId=Number(url.searchParams.get("conversationId"));
+    if (!Number.isSafeInteger(conversationId) || conversationId<1) return json({success:false,message:"گفت‌وگو معتبر نیست."},400);
+    const member=await env.DB.prepare("SELECT 1 AS ok FROM conversation_members WHERE conversation_id=? AND user_id=?").bind(conversationId,me.id).first();
+    if (!member) return json({success:false,message:"به این گفت‌وگو دسترسی نداری."},403);
+    const rows=await env.DB.prepare(`
+      SELECT m.id,m.body,m.created_at AS createdAt,m.sender_id AS senderId,
+        u.full_name AS senderName,u.username AS senderUsername
+      FROM chat_messages m JOIN users u ON u.id=m.sender_id
+      WHERE m.conversation_id=? ORDER BY m.id DESC LIMIT 100
+    `).bind(conversationId).all();
+    return json({success:true,messages:(rows.results || []).reverse()});
+  }
+
+  // CHAT: send a text message
+  if (method === "POST" && path === "/api/messages") {
+    const me = await getUser(request, env);
+    if (!me) return json({ success:false, message:"ابتدا وارد حساب شو." }, 401);
+    await ensureChatTables(env);
+    let body;
+    try { body=await request.json(); } catch { return json({success:false,message:"درخواست نامعتبر است."},400); }
+    const conversationId=Number(body.conversationId);
+    const message=String(body.message || "").trim();
+    if (!Number.isSafeInteger(conversationId) || conversationId<1) return json({success:false,message:"گفت‌وگو معتبر نیست."},400);
+    if (!message || message.length>4000) return json({success:false,message:"متن پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد."},400);
+    const member=await env.DB.prepare("SELECT 1 AS ok FROM conversation_members WHERE conversation_id=? AND user_id=?").bind(conversationId,me.id).first();
+    if (!member) return json({success:false,message:"به این گفت‌وگو دسترسی نداری."},403);
+    const saved=await env.DB.prepare("INSERT INTO chat_messages(conversation_id,sender_id,body) VALUES(?,?,?)").bind(conversationId,me.id,message).run();
+    return json({success:true,message:{id:saved.meta.last_row_id,body:message,senderId:me.id,senderName:me.full_name,createdAt:new Date().toISOString()}},201);
   }
 
   return json({
