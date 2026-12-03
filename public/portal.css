@@ -1,0 +1,42 @@
+:root{--portal-accent:#398bff}
+#portalLayout{max-width:1500px;margin:18px auto;padding:0 18px;display:grid;grid-template-columns:235px minmax(0,1fr);gap:16px;min-height:calc(100vh - 112px)}
+#portalNav{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:5px;height:max-content;position:sticky;top:92px}
+.portal-nav-title{padding:10px 12px;color:var(--muted);font-size:11px;font-weight:700}
+.portal-nav-btn{border:0;background:transparent;color:var(--text);border-radius:12px;padding:11px 12px;display:flex;align-items:center;gap:12px;text-align:right;font:inherit;font-size:13px;cursor:pointer;width:100%;transition:.15s}
+.portal-nav-btn:hover{background:var(--panel2)}
+.portal-nav-btn.active{background:linear-gradient(110deg,#1d568d,#155c69);color:#fff}
+.portal-nav-icon{width:24px;text-align:center;font-size:18px}
+#portalWorkspace{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;overflow:hidden}
+.portal-page-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
+.portal-page-head h1{font-size:23px;margin:0}
+.portal-page-head p{font-size:12px;color:var(--muted);margin:6px 0 0}
+.portal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.portal-stat{background:var(--panel2);border:1px solid var(--line);border-radius:15px;padding:17px}
+.portal-stat strong{font-size:26px;display:block;color:#62b7ff}
+.portal-stat span{font-size:11px;color:var(--muted)}
+.portal-card{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:17px;margin:10px 0}
+.portal-card h3{margin:0 0 8px;font-size:15px}
+.portal-card p{color:var(--muted);font-size:12px;line-height:2;white-space:pre-wrap}
+.portal-list{display:grid;gap:10px}
+.portal-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0 20px}
+.portal-form label{display:grid;gap:6px;font-size:11px;color:var(--muted)}
+.portal-form input,.portal-form textarea,.portal-form select{width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;font-size:13px}
+.portal-form textarea{min-height:75px;resize:vertical}
+.portal-form .wide{grid-column:1/-1}
+.portal-form button{justify-self:start}
+.portal-chip{display:inline-flex;background:#163e55;color:#8ce4df;border-radius:20px;padding:5px 9px;font-size:10px;margin:3px}
+.portal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.portal-muted{color:var(--muted);font-size:12px}
+.portal-empty{padding:30px;text-align:center;color:var(--muted);background:var(--panel2);border-radius:14px;font-size:13px}
+.portal-message-list{display:grid;gap:8px;max-height:360px;overflow:auto;margin:12px 0}
+.portal-message{background:var(--panel2);border:1px solid var(--line);padding:10px 13px;border-radius:12px;font-size:13px;white-space:pre-wrap}
+.portal-message small{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+.portal-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.portal-inline input{flex:1;min-width:160px}
+.portal-question{border:1px solid var(--line);border-radius:13px;padding:13px;margin:12px 0}
+.portal-option{display:flex;gap:8px;align-items:center;padding:7px 0;font-size:13px}
+.portal-option input{width:auto}
+#portalWorkspace .messenger{max-width:none;width:100%;margin:0;padding:0;height:calc(100vh - 165px);min-height:480px}
+#portalWorkspace .chat-sidebar,#portalWorkspace .chat-main{border-radius:14px}
+@media(max-width:850px){#portalLayout{grid-template-columns:1fr;gap:9px;margin:10px auto;padding:0 8px}#portalNav{position:static;display:flex;flex-direction:row;overflow-x:auto;gap:4px;padding:7px;white-space:nowrap}#portalNav .portal-nav-title{display:none}.portal-nav-btn{width:auto;flex:none;padding:9px 11px;font-size:11px}.portal-nav-icon{font-size:16px}#portalWorkspace{padding:12px}.portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#portalWorkspace .messenger{height:calc(100vh - 220px);grid-template-columns:110px 1fr}}
+@media(max-width:520px){.portal-form{grid-template-columns:1fr}.portal-form .wide{grid-column:auto}.portal-page-head h1{font-size:19px}.portal-grid{gap:7px}.portal-stat{padding:12px}.portal-stat strong{font-size:22px}}
