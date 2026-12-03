@@ -336,21 +336,10 @@ function showDashboard(user){
  closeAuth();
  $("home").style.display = "none";
  $("dashboard").style.display = "block";
- $("welcome").textContent = "سلام " + user.fullName + "، خوش آمدی!";
-
- const roles = {
-  student:"دانش‌آموز",
-  teacher:"معلم",
-  admin:"مدیر کل",
-  owner:"مالک",
-  school_admin:"مدیر مدرسه",
-  parent:"والد"
- };
-
- $("userRole").textContent = "نقش حساب: " + (roles[user.role] || user.role || "کاربر");
- $("topUser").textContent = user.fullName;
+ $("topUser").textContent = user.fullName || user.username || "کاربر";
  currentUserId = user.id;
  loadConversations();
+
 }
 
 async function logout(){
@@ -383,6 +372,7 @@ async function restoreSession(){
 let currentUserId=null;
 let activeConversationId=null;
 let activeOtherName="";
+let activeUsername="";
 let messagePoll=null;
 let searchTimer=null;
 
