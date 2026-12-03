@@ -154,6 +154,109 @@ async function ensureProfileTables(env) {
   profileSchemaReady = true;
 }
 
+
+
+let platformSchemaReady = false;
+async function ensurePlatformTables(env) {
+  if (platformSchemaReady) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_classes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      subject TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      join_code TEXT NOT NULL UNIQUE,
+      teacher_id INTEGER NOT NULL,
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS class_members (
+      class_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(class_id,user_id)
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      audience TEXT NOT NULL DEFAULT 'all',
+      class_id INTEGER,
+      author_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      due_at TEXT,
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS assignment_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      assignment_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      content TEXT NOT NULL,
+      submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(assignment_id,user_id)
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS class_timetable (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL,
+      weekday INTEGER NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      room TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT '',
+      created_by INTEGER NOT NULL
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS digital_library (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'عمومی',
+      resource_url TEXT NOT NULL,
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_group_members (
+      group_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(group_id,user_id)
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_group_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL,
+      sender_id INTEGER NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS platform_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      read_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`)
+  ]);
+  platformSchemaReady = true;
+}
+
+const isPlatformManager = user => ["admin","creator","vip"].includes(String(user?.role || "").toLowerCase());
+const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
+const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -720,6 +823,200 @@ async function handleApi(request, env) {
     }
     await env.DB.prepare("DELETE FROM chat_messages WHERE id=? AND sender_id=?").bind(messageId,me.id).run();
     return json({success:true,message:"پیام حذف شد."});
+  }
+
+
+  // PLATFORM: additive schema and safe first-time creator claim via Cloudflare secret
+  if (path.startsWith("/api/platform/")) {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensurePlatformTables(env);
+
+    if (method === "POST" && path === "/api/platform/claim-creator") {
+      const configured = String(env.PAYVAND_CREATOR_USERNAME || "").trim().toLowerCase();
+      if (!configured || me.username.toLowerCase() !== configured) {
+        return json({success:false,message:"این حساب برای دریافت نقش سازنده تنظیم نشده است."},403);
+      }
+      const current = await env.DB.prepare("SELECT role FROM users WHERE id=?").bind(me.id).first();
+      if (!current || ["admin","creator","vip"].includes(String(current.role).toLowerCase())) {
+        return json({success:false,message:"نقش این حساب قابل تغییر خودکار نیست."},409);
+      }
+      await env.DB.prepare("UPDATE users SET role='creator' WHERE id=?").bind(me.id).run();
+      return json({success:true,message:"نقش سازنده فعال شد؛ یک بار خارج و دوباره وارد شو."});
+    }
+
+    if (method === "GET" && path === "/api/platform/overview") {
+      const [classes, assignments, announcements, library, unread] = await Promise.all([
+        env.DB.prepare(`SELECT COUNT(*) AS n FROM school_classes c
+          WHERE c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)`).bind(me.id,me.id).first(),
+        env.DB.prepare(`SELECT COUNT(*) AS n FROM school_assignments a
+          WHERE EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?) OR a.created_by=?`).bind(me.id,me.id).first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM school_announcements WHERE audience='all' OR author_id=?").bind(me.id).first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM digital_library").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM platform_notifications WHERE user_id=? AND read_at IS NULL").bind(me.id).first()
+      ]);
+      const posts = await env.DB.prepare(`SELECT a.id,a.title,a.body,a.created_at AS createdAt,u.full_name AS authorName
+        FROM school_announcements a JOIN users u ON u.id=a.author_id
+        WHERE a.audience='all' OR a.author_id=?
+        ORDER BY a.id DESC LIMIT 8`).bind(me.id).all();
+      return json({success:true,role:me.role,stats:{classes:classes?.n||0,assignments:assignments?.n||0,announcements:announcements?.n||0,library:library?.n||0,unread:unread?.n||0},announcements:posts.results||[]});
+    }
+
+    if (method === "GET" && path === "/api/platform/classes") {
+      const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
+        u.full_name AS teacherName,c.created_at AS createdAt
+        FROM school_classes c JOIN users u ON u.id=c.teacher_id
+        WHERE c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)
+        ORDER BY c.id DESC`).bind(me.id,me.id).all();
+      return json({success:true,classes:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/classes") {
+      if (!isPlatformTeacher(me)) return json({success:false,message:"فقط معلم یا مدیر می‌تواند کلاس بسازد."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const name=String(b.name||"").trim(),subject=String(b.subject||"").trim(),description=String(b.description||"").trim();
+      if(name.length<2||name.length>80||subject.length>60||description.length>500)return json({success:false,message:"اطلاعات کلاس معتبر نیست."},400);
+      let code=makeJoinCode();
+      const saved=await env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) VALUES(?,?,?,?,?,?)")
+        .bind(name,subject,description,code,me.id,me.id).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(saved.meta.last_row_id,me.id).run();
+      return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code},message:"کلاس ساخته شد."},201);
+    }
+
+    if (method === "POST" && path === "/api/platform/classes/join") {
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const code=String(b.code||"").trim().toUpperCase();
+      const c=await env.DB.prepare("SELECT id,name,subject FROM school_classes WHERE join_code=?").bind(code).first();
+      if(!c)return json({success:false,message:"کد کلاس پیدا نشد."},404);
+      await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(c.id,me.id).run();
+      return json({success:true,message:"به کلاس پیوستی.",class:c});
+    }
+
+    if (method === "GET" && path === "/api/platform/announcements") {
+      const rows=await env.DB.prepare(`SELECT a.id,a.title,a.body,a.audience,a.class_id AS classId,a.created_at AS createdAt,
+        u.full_name AS authorName FROM school_announcements a JOIN users u ON u.id=a.author_id
+        WHERE a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
+        ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id).all();
+      return json({success:true,announcements:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/announcements") {
+      if(!isPlatformTeacher(me))return json({success:false,message:"اجازه انتشار اطلاعیه نداری."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const title=String(b.title||"").trim(),body=String(b.body||"").trim();
+      if(title.length<2||title.length>120||body.length<2||body.length>5000)return json({success:false,message:"عنوان یا متن اطلاعیه معتبر نیست."},400);
+      const audience=b.audience==="class"?"class":"all",classId=audience==="class"?Number(b.classId)||null:null;
+      if(audience==="class"&&(!classId||!isPlatformManager(me))){
+        const owns=classId?await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND teacher_id=?").bind(classId,me.id).first():null;
+        if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
+      }
+      const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
+      return json({success:true,id:result.meta.last_row_id,message:"اطلاعیه منتشر شد."},201);
+    }
+
+    if (method === "GET" && path === "/api/platform/assignments") {
+      const rows=await env.DB.prepare(`SELECT a.id,a.title,a.description,a.due_at AS dueAt,a.class_id AS classId,
+        c.name AS className,u.full_name AS teacherName,
+        s.content AS mySubmission,s.submitted_at AS submittedAt
+        FROM school_assignments a JOIN school_classes c ON c.id=a.class_id JOIN users u ON u.id=a.created_by
+        LEFT JOIN assignment_submissions s ON s.assignment_id=a.id AND s.user_id=?
+        WHERE a.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
+        ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id,me.id).all();
+      return json({success:true,assignments:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/assignments") {
+      if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند تکلیف تعریف کند."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const classId=Number(b.classId),title=String(b.title||"").trim(),description=String(b.description||"").trim(),dueAt=String(b.dueAt||"").trim()||null;
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+      if(!owns||title.length<2||title.length>120||description.length>5000)return json({success:false,message:"اطلاعات تکلیف یا کلاس معتبر نیست."},400);
+      const result=await env.DB.prepare("INSERT INTO school_assignments(class_id,title,description,due_at,created_by) VALUES(?,?,?,?,?)").bind(classId,title,description,dueAt,me.id).run();
+      return json({success:true,id:result.meta.last_row_id,message:"تکلیف ثبت شد."},201);
+    }
+
+    if (method === "POST" && path === "/api/platform/submissions") {
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const assignmentId=Number(b.assignmentId),content=String(b.content||"").trim();
+      if(!assignmentId||content.length<1||content.length>5000)return json({success:false,message:"متن پاسخ معتبر نیست."},400);
+      const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_assignments a JOIN class_members m ON m.class_id=a.class_id
+        WHERE a.id=? AND m.user_id=?`).bind(assignmentId,me.id).first();
+      if(!allowed)return json({success:false,message:"به این تکلیف دسترسی نداری."},403);
+      await env.DB.prepare(`INSERT INTO assignment_submissions(assignment_id,user_id,content) VALUES(?,?,?)
+        ON CONFLICT(assignment_id,user_id) DO UPDATE SET content=excluded.content,submitted_at=CURRENT_TIMESTAMP`).bind(assignmentId,me.id,content).run();
+      return json({success:true,message:"پاسخ تکلیف ذخیره شد."});
+    }
+
+    if (method === "GET" && path === "/api/platform/timetable") {
+      const rows=await env.DB.prepare(`SELECT t.id,t.weekday,t.start_time AS startTime,t.end_time AS endTime,t.room,t.subject,
+        c.name AS className FROM class_timetable t JOIN school_classes c ON c.id=t.class_id
+        WHERE t.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)
+        ORDER BY t.weekday,t.start_time`).bind(me.id,me.id).all();
+      return json({success:true,entries:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/timetable") {
+      if(!isPlatformTeacher(me))return json({success:false,message:"اجازه ویرایش برنامه هفتگی نداری."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const classId=Number(b.classId),weekday=Number(b.weekday),start=String(b.startTime||""),end=String(b.endTime||""),room=String(b.room||"").slice(0,80),subject=String(b.subject||"").slice(0,80);
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+      if(!owns||weekday<0||weekday>6||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start>=end)return json({success:false,message:"زمان یا کلاس معتبر نیست."},400);
+      await env.DB.prepare("INSERT INTO class_timetable(class_id,weekday,start_time,end_time,room,subject,created_by) VALUES(?,?,?,?,?,?,?)").bind(classId,weekday,start,end,room,subject,me.id).run();
+      return json({success:true,message:"برنامه ثبت شد."},201);
+    }
+
+    if (method === "GET" && path === "/api/platform/library") {
+      const rows=await env.DB.prepare("SELECT id,title,description,category,resource_url AS url,created_at AS createdAt FROM digital_library ORDER BY id DESC LIMIT 200").all();
+      return json({success:true,items:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/library") {
+      if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند منبع اضافه کند."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const title=String(b.title||"").trim(),description=String(b.description||"").trim(),category=String(b.category||"عمومی").trim(),resourceUrl=String(b.url||"").trim();
+      let parsed;try{parsed=new URL(resourceUrl)}catch{return json({success:false,message:"پیوند منبع معتبر نیست."},400)}
+      if(!["https:","http:"].includes(parsed.protocol)||title.length<2||title.length>140||description.length>1000)return json({success:false,message:"اطلاعات منبع معتبر نیست."},400);
+      const result=await env.DB.prepare("INSERT INTO digital_library(title,description,category,resource_url,created_by) VALUES(?,?,?,?,?)").bind(title,description,category,resourceUrl,me.id).run();
+      return json({success:true,id:result.meta.last_row_id,message:"منبع به کتابخانه اضافه شد."},201);
+    }
+
+    if (method === "GET" && path === "/api/platform/users") {
+      if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده به فهرست کاربران دسترسی دارد."},403);
+      const rows=await env.DB.prepare("SELECT id,full_name AS fullName,username,role,is_active AS isActive,created_at AS createdAt FROM users ORDER BY id DESC LIMIT 300").all();
+      return json({success:true,users:rows.results||[]});
+    }
+
+    const roleAction=path.match(/^\/api\/platform\/users\/(\d+)\/role$/);
+    if(roleAction&&method==="PUT"){
+      if(!isPlatformManager(me))return json({success:false,message:"اجازه تغییر نقش نداری."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const targetId=Number(roleAction[1]),role=String(b.role||"");
+      if(!["student","teacher","admin"].includes(role))return json({success:false,message:"نقش انتخاب‌شده معتبر نیست."},400);
+      if(role==="admin"&&String(me.role).toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند مدیر تعیین کند."},403);
+      if(targetId===me.id)return json({success:false,message:"نقش حساب خودت را از این بخش تغییر نده."},400);
+      await env.DB.prepare("UPDATE users SET role=? WHERE id=?").bind(role,targetId).run();
+      return json({success:true,message:"نقش کاربر به‌روزرسانی شد."});
+    }
+
+    if (method === "GET" && path === "/api/platform/groups") {
+      const rows=await env.DB.prepare(`SELECT g.id,g.title,g.description,u.full_name AS ownerName,
+        (SELECT COUNT(*) FROM school_group_members gm WHERE gm.group_id=g.id) AS memberCount
+        FROM school_groups g JOIN users u ON u.id=g.created_by
+        WHERE EXISTS(SELECT 1 FROM school_group_members m WHERE m.group_id=g.id AND m.user_id=?) OR g.created_by=?
+        ORDER BY g.id DESC`).bind(me.id,me.id).all();
+      return json({success:true,groups:rows.results||[]});
+    }
+
+    if (method === "POST" && path === "/api/platform/groups") {
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const title=String(b.title||"").trim(),description=String(b.description||"").trim();
+      if(title.length<2||title.length>100||description.length>500)return json({success:false,message:"نام گروه معتبر نیست."},400);
+      const saved=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind(title,description,me.id).run();
+      await env.DB.prepare("INSERT INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(saved.meta.last_row_id,me.id).run();
+      return json({success:true,id:saved.meta.last_row_id,message:"گروه ساخته شد."},201);
+    }
+
+    return json({success:false,message:"بخش موردنظر پیوند پیدا نشد."},404);
   }
 
   return json({
