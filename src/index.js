@@ -1124,10 +1124,17 @@ export default {
         return await handleApi(request, env);
       } catch (error) {
         console.error("PAYVAND API ERROR:", error);
-
+        const detail=String(error?.message||"").toLowerCase();
+        let diagnostic="API_UNCLASSIFIED";
+        if(detail.includes("no such table"))diagnostic="API_TABLE_MISSING";
+        else if(detail.includes("no such column"))diagnostic="API_COLUMN_MISSING";
+        else if(detail.includes("unique"))diagnostic="API_DUPLICATE_CONSTRAINT";
+        else if(detail.includes("constraint"))diagnostic="API_DATA_CONSTRAINT";
+        else if(detail.includes("database")||detail.includes("d1"))diagnostic="API_DATABASE_FAILURE";
         return json({
           success: false,
-          message: "خطای داخلی سرور رخ داد."
+          message: "خطای داخلی سرور رخ داد.",
+          diagnostic
         }, 500);
       }
     }
