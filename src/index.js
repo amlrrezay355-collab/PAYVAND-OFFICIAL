@@ -264,12 +264,18 @@ async function ensurePlatformTables(env) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, answers_json TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
   ]);
-  platformSchemaReady = true;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS daily_class_tasks(id INTEGER PRIMARY KEY AUTOINCREMENT,class_id INTEGER NOT NULL,day_key TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',created_by INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(class_id,day_key))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS daily_task_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,task_id INTEGER NOT NULL,user_id INTEGER NOT NULL,content TEXT NOT NULL,submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(task_id,user_id))")
+  ]);
+    platformSchemaReady = true;
 }
 
 const isPlatformManager = user => ["admin","creator","vip"].includes(String(user?.role || "").toLowerCase());
 const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
 const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
+const iranDayKey=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
 async function handleApi(request, env) {
   const url = new URL(request.url);
