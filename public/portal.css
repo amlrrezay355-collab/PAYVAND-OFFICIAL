@@ -40,3 +40,27 @@
 #portalWorkspace .chat-sidebar,#portalWorkspace .chat-main{border-radius:14px}
 @media(max-width:850px){#portalLayout{grid-template-columns:1fr;gap:9px;margin:10px auto;padding:0 8px}#portalNav{position:static;display:flex;flex-direction:row;overflow-x:auto;gap:4px;padding:7px;white-space:nowrap}#portalNav .portal-nav-title{display:none}.portal-nav-btn{width:auto;flex:none;padding:9px 11px;font-size:11px}.portal-nav-icon{font-size:16px}#portalWorkspace{padding:12px}.portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#portalWorkspace .messenger{height:calc(100vh - 220px);grid-template-columns:110px 1fr}}
 @media(max-width:520px){.portal-form{grid-template-columns:1fr}.portal-form .wide{grid-column:auto}.portal-page-head h1{font-size:19px}.portal-grid{gap:7px}.portal-stat{padding:12px}.portal-stat strong{font-size:22px}}
+
+/* Refined light-first Payvand interface */
+:root{--portal-accent:#2878dc}
+body{background:#f3f6fb;color:#17263d}
+#portalLayout{max-width:1540px;grid-template-columns:245px minmax(0,1fr);gap:18px;margin:20px auto}
+#portalNav,#portalWorkspace{background:#fff;border:1px solid #e4eaf2;box-shadow:0 10px 35px rgba(30,55,90,.06);border-radius:22px}
+#portalNav{padding:14px}
+.portal-nav-title{color:#8190a5;font-size:12px}
+.portal-nav-btn{padding:12px 14px;color:#42536b;border-radius:13px;font-weight:600}
+.portal-nav-btn.active{background:linear-gradient(110deg,#2776d8,#26a6a0);box-shadow:0 6px 16px #2878dc25}
+#portalWorkspace{padding:26px;min-height:70vh}
+.portal-page-head h1{font-size:25px;font-weight:800;color:#17263d}
+.portal-page-head p{font-size:13px;color:#8290a4}
+.portal-card,.portal-form,.portal-stat{background:#fff;border:1px solid #e7edf5;box-shadow:0 5px 20px rgba(30,55,90,.035);border-radius:18px}
+.portal-card{padding:20px}
+.portal-card h3{color:#1e3554}
+.portal-card p{color:#738198}
+.portal-form{background:#f9fbfe;padding:20px}
+.portal-form input,.portal-form textarea,.portal-form select{background:#fff;color:#20344f;border-color:#dce5ef;border-radius:12px}
+.portal-chip{background:#eaf3ff;color:#2769b5;font-weight:700}
+.portal-empty{background:#f8fafd;border:1px dashed #d6e0ec;color:#8290a4}
+body.light-mode{--bg:#f3f6fb;--panel:#fff;--panel2:#f7f9fd;--text:#17263d;--muted:#66758b;--line:#e1e8f1}
+body.light-mode #portalNav,body.light-mode #portalWorkspace{background:#fff;color:#17263d}
+@media(max-width:650px){#portalWorkspace{padding:13px}}
