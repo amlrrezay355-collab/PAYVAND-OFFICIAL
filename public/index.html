@@ -494,7 +494,7 @@ let searchTimer=null;
 async function getApi(path){
  const response=await fetch(path,{credentials:"same-origin",cache:"no-store"});
  const data=await response.json().catch(()=>({message:"پاسخ سرور نامعتبر است."}));
- if(!response.ok) throw new Error(data.message||"خطا در دریافت اطلاعات");
+ if(!response.ok) throw new Error((data.message||"خطا در دریافت اطلاعات")+(data.diagnostic?" (کد تشخیصی: "+data.diagnostic+")":""));
  return data;
 }
 function initials(name){return (name||"؟").trim().slice(0,1)}
