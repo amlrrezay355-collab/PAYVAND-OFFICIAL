@@ -1,0 +1,20 @@
+{
+  "name": "پیوند | سامانه آموزشی",
+  "short_name": "پیوند",
+  "description": "فضای ارتباط و یادگیری مدرسه",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#2878dc",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
