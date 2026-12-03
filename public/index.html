@@ -159,6 +159,17 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 .saved-contact button{border:0;border-radius:9px;padding:8px;background:#1b3a5b;color:#eaf5ff;cursor:pointer;font-size:11px}
 @media(max-width:600px){.dash-head{padding:12px}.dash-actions{gap:7px}.dash-actions #topUser{font-size:10px!important;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu-trigger{width:36px;height:36px}.more-menu{left:0;right:auto}.profile-panel{padding:16px}.profile-hero{gap:12px}}
 
+.contacts-side-heading{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px;border-top:1px solid var(--line);font-size:13px}
+.add-contact-plus{width:34px;height:34px;border:1px solid #347b91;border-radius:11px;background:linear-gradient(135deg,#17617a,#168b91);color:#fff;font-size:25px;line-height:1;cursor:pointer;box-shadow:0 5px 16px #071a2c88}
+.add-contact-plus:hover{filter:brightness(1.18);transform:translateY(-1px)}
+.sidebar-contacts{overflow-y:auto;max-height:190px}
+.sidebar-contact{display:flex;align-items:center;gap:9px;padding:9px 14px;border-bottom:1px solid #223653;cursor:pointer}
+.sidebar-contact:hover{background:#1b3555}
+.sidebar-contact .avatar{width:34px;height:34px;border-radius:11px}
+.sidebar-contact b{font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contacts-title-row{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+.contacts-title-row .contacts-title{margin:0}
+@media(max-width:760px){.contacts-side-heading{padding:9px 5px;font-size:10px}.sidebar-contact{display:block;text-align:center;padding:8px 3px}.sidebar-contact .avatar{margin:auto}.sidebar-contact b{font-size:9px}.sidebar-contacts{max-height:130px}.add-contact-plus{width:29px;height:29px;font-size:22px}}
 </style>
 </head>
 <body>
@@ -224,9 +235,12 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
   <div class="menu-anchor"><button class="menu-trigger" id="menuTrigger" aria-label="منوی بیشتر" onclick="toggleMoreMenu()">⋮</button>
    <div class="more-menu" id="moreMenu">
     <button onclick="openProfile();closeMoreMenu()">👤 <span>پروفایل من</span></button>
-    <button onclick="openContacts();closeMoreMenu()">👥 <span>مخاطبان</span></button>
-    <button onclick="copyMyId()">🪪 <span>کپی شناسه کاربری</span></button>
+    <button onclick="openSavedMessages();closeMoreMenu()">🔖 <span>پیام‌های ذخیره‌شده</span></button>
+    <button onclick="openAppearance();closeMoreMenu()">🎨 <span>نمایش و ظاهر</span></button>
+    <button onclick="showHelp();closeMoreMenu()">❔ <span>راهنما و پشتیبانی</span></button>
+    <button onclick="showAbout();closeMoreMenu()">ℹ️ <span>درباره پیوند</span></button>
     <div class="menu-separator"></div>
+    <button onclick="copyMyId();closeMoreMenu()">🪪 <span>کپی شناسه کاربری</span></button>
     <button onclick="logout()">↪ <span>خروج از حساب</span></button>
    </div>
   </div>
@@ -237,8 +251,10 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
    <div class="side-heading"><h2>گفت‌وگوها</h2><span class="online">● آنلاین</span></div>
    <div class="search-wrap"><input id="userSearch" placeholder="جست‌وجوی نام یا نام کاربری..." autocomplete="off"></div>
    <div id="searchResults" class="search-results"></div>
-   <div class="list-caption">پیام‌های اخیر</div>
+   <div class="list-caption">گفت‌وگوهای اخیر</div>
    <div id="conversationList" class="conversation-list"><div class="empty-state">در حال دریافت گفتگوها...</div></div>
+   <div class="contacts-side-heading"><b>مخاطبان</b><button type="button" class="add-contact-plus" onclick="openContacts(true)" title="افزودن مخاطب" aria-label="افزودن مخاطب">＋</button></div>
+   <div id="sidebarContacts" class="sidebar-contacts"><div class="empty-state">در حال بارگذاری مخاطبان...</div></div>
   </aside>
   <section class="chat-main">
    <div id="chatWelcome" class="chat-welcome"><div class="welcome-symbol">✉</div><h2>به پیام‌رسان پیوند خوش آمدی</h2><p>برای شروع، یک کاربر را جست‌وجو کن یا یکی از گفت‌وگوهایت را انتخاب کن.</p></div>
@@ -278,7 +294,7 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
    <p class="panel-description">با شناسه عددی اختصاصی هر کاربر، او را به مخاطبانت اضافه کن.</p>
    <form id="addContactForm" class="add-contact-form"><input id="contactIdInput" inputmode="numeric" placeholder="شناسه کاربر، مثلاً ۱۲۳" required><button class="btn primary" type="submit">افزودن</button></form>
    <div class="panel-notice" id="contactsNotice" aria-live="polite"></div>
-   <h3 class="contacts-title">مخاطبان من</h3>
+   <div class="contacts-title-row"><h3 class="contacts-title">مخاطبان من</h3><button type="button" class="add-contact-plus" onclick="focusAddContact()" title="افزودن مخاطب" aria-label="افزودن مخاطب">＋</button></div>
    <div id="savedContacts" class="saved-contacts"><div class="empty-state">در حال بارگذاری...</div></div>
   </div>
  </section>
@@ -585,11 +601,17 @@ function openProfile(){
  $("profileView").style.display="block";$("contactsView").style.display="none";
  loadMyProfile();
 }
-function openContacts(){
+function openContacts(focusAdd=false){
  $("profileOverlay").classList.add("show");
  $("profilePanelTitle").textContent="مخاطبان";
  $("profileView").style.display="none";$("contactsView").style.display="block";
- loadContacts();
+ loadContacts();if(focusAdd)setTimeout(focusAddContact,80);
+}
+function focusAddContact(){$("contactIdInput").focus();$("contactIdInput").scrollIntoView({block:"nearest",behavior:"smooth"})}
+function openSavedMessages(){alert("بخش پیام‌های ذخیره‌شده در مرحله بعد، همراه با قابلیت سنجاق و نشان‌گذاری پیام‌ها ساخته می‌شود.");}
+function openAppearance(){alert("تنظیمات ظاهر در نسخه فعلی هنوز فعال نشده است؛ فعلاً پوسته تیره پیوند فعال است.");}
+function showHelp(){alert("راهنمای پیوند: برای گفت‌وگو، نام کاربری را جست‌وجو کن؛ برای افزودن مخاطب، روی علامت + کنار فهرست مخاطبان بزن. برای مشکل فنی، متن خطا را نگه دار و به پشتیبانی ارائه کن.");}
+function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. نسخه فعلی شامل حساب کاربری، پروفایل، مخاطبان و گفت‌وگوی خصوصی متنی است.");
 }
 function closeProfilePanels(){$("profileOverlay").classList.remove("show")}
 function setProfileAvatar(data){
@@ -647,11 +669,13 @@ $("addContactForm").addEventListener("submit",async e=>{
  }catch(err){note.textContent=err.message;note.className="panel-notice error"}
 });
 async function loadContacts(){
- const box=$("savedContacts");box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
+ const box=$("savedContacts"),side=$("sidebarContacts");box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';if(side)side.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
  try{
-  const data=await getApi("/api/contacts");box.textContent="";
-  if(!data.contacts.length){box.innerHTML='<div class="empty-state">هنوز مخاطبی اضافه نکرده‌ای.</div>';return}
+  const data=await getApi("/api/contacts");box.textContent="";if(side)side.textContent="";
+  if(!data.contacts.length){box.innerHTML='<div class="empty-state">هنوز مخاطبی اضافه نکرده‌ای.</div>';if(side)side.innerHTML='<div class="empty-state">مخاطبی نیست</div>';return}
   data.contacts.forEach(c=>{
+   if(side){const si=document.createElement("div");si.className="sidebar-contact";const sa=document.createElement("div");sa.className="avatar";sa.textContent=initials(c.fullName);const sn=document.createElement("b");sn.textContent=c.fullName;si.append(sa,sn);si.addEventListener("click",()=>startConversation(c.username,c.fullName));side.append(si)}
+
    const row=document.createElement("div");row.className="saved-contact";
    const av=document.createElement("div");av.className="avatar";
    if(c.avatarData){const img=document.createElement("img");img.src=c.avatarData;img.alt="";img.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:14px";av.textContent="";av.append(img)}
