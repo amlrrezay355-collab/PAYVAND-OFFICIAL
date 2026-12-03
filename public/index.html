@@ -648,7 +648,7 @@ function focusAddContact(){$("contactIdInput").focus();$("contactIdInput").scrol
 function openAppearance(){document.body.classList.toggle("light-mode");const light=document.body.classList.contains("light-mode");try{localStorage.setItem("payvand-theme",light?"light":"dark")}catch{}alert(light?"پوسته روشن فعال شد.":"پوسته تیره فعال شد.");}
 try{if(localStorage.getItem("payvand-theme")==="light")document.body.classList.add("light-mode")}catch{}
 function showHelp(){alert("راهنمای پیوند: برای گفت‌وگو، نام کاربری را جست‌وجو کن؛ برای افزودن مخاطب، روی علامت + کنار فهرست مخاطبان بزن. برای مشکل فنی، متن خطا را نگه دار و به پشتیبانی ارائه کن.");}
-function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. نسخه فعلی شامل حساب کاربری، پروفایل، مخاطبان و گفت‌وگوی خصوصی متنی است.");
+function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. بخش‌های فعال شامل حساب کاربری، پیام‌رسان، کلاس‌ها، گروه‌ها، تکالیف، آزمون‌ها، برنامه هفتگی و کتابخانه است.");
 }
 function closeProfilePanels(){$("profileOverlay").classList.remove("show")}
 function setProfileAvatar(data){
@@ -662,7 +662,7 @@ async function loadMyProfile(){
   const result=await getApi("/api/profile");myProfile=result.profile;pendingAvatarData=myProfile.avatarData||null;
   $("profileDisplayName").textContent=myProfile.fullName;
   $("profileHandle").textContent="@"+myProfile.username;
-  $("profileRole").textContent=({student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",vip:"ویژه"}[myProfile.role]||myProfile.role);
+  $("profileRole").textContent=({student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"سازنده"}[myProfile.role]||myProfile.role);
   $("profileFullName").value=myProfile.fullName;
   $("profileUsername").value=myProfile.username;
   $("profileUserId").value=myProfile.id;
