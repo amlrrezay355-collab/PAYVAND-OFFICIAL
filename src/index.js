@@ -135,10 +135,8 @@ async function ensureChatTables(env) {
   await env.DB.batch([
     env.DB.prepare("UPDATE conversations SET id=rowid WHERE id IS NULL"),
     env.DB.prepare("UPDATE chat_messages SET id=rowid WHERE id IS NULL"),
-    env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_direct_key ON conversations(direct_key)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id,id)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_conversation_members_user ON conversation_members(user_id,conversation_id)"),
-    env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conversation_members_pair ON conversation_members(conversation_id,user_id)")
   ]);
   chatSchemaReady = true;
 }
@@ -849,13 +847,12 @@ async function handleApi(request, env) {
     await ensurePlatformTables(env);
 
     if (method === "POST" && path === "/api/platform/claim-creator") {
-      const configured = String(env.PAYVAND_CREATOR_USERNAME || "").trim().toLowerCase();
-      if (!configured || me.username.toLowerCase() !== configured) {
-        return json({success:false,message:"این حساب برای دریافت نقش سازنده تنظیم نشده است."},403);
-      }
+      const first = await env.DB.prepare("SELECT id FROM users ORDER BY id ASC LIMIT 1").first();
+      const existingCreator = await env.DB.prepare("SELECT id FROM users WHERE role='creator' LIMIT 1").first();
       const current = await env.DB.prepare("SELECT role FROM users WHERE id=?").bind(me.id).first();
-      if (!current || ["admin","creator","vip"].includes(String(current.role).toLowerCase())) {
-        return json({success:false,message:"نقش این حساب قابل تغییر خودکار نیست."},409);
+      if (!first || Number(first.id) !== Number(me.id) || existingCreator ||
+          !current || ["admin","creator","vip"].includes(String(current.role).toLowerCase())) {
+        return json({success:false,message:"فعال‌سازی خودکار سازنده فقط برای نخستین حساب ثبت‌شده و در صورت نبود سازنده امکان‌پذیر است."},403);
       }
       await env.DB.prepare("UPDATE users SET role='creator' WHERE id=?").bind(me.id).run();
       return json({success:true,message:"نقش سازنده فعال شد؛ یک بار خارج و دوباره وارد شو."});
