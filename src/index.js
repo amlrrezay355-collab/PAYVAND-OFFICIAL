@@ -101,7 +101,10 @@ async function getUser(request, env) {
 }
 
 
+let chatSchemaReady = false;
+
 async function ensureChatTables(env) {
+  if (chatSchemaReady) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,6 +132,7 @@ async function ensureChatTables(env) {
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_conversation_members_user
       ON conversation_members(user_id, conversation_id)`)
   ]);
+  chatSchemaReady = true;
 }
 
 async function handleApi(request, env) {
