@@ -1055,6 +1055,11 @@ async function handleApi(request, env) {
     }
     if(quizDetail&&method==="POST"){
       const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const canAttempt=await env.DB.prepare(`SELECT 1 AS ok FROM school_quizzes q
+        WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(
+          SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?
+        ))`).bind(quizId,me.id,me.id).first();
+      if(!canAttempt)return json({success:false,message:"به این آزمون دسترسی نداری."},403);
       const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
       if(!qs.results?.length)return json({success:false,message:"سؤال‌های آزمون پیدا نشد."},404);
       const answers=b.answers&&typeof b.answers==="object"?b.answers:{},clean={};let score=0;
