@@ -86,3 +86,41 @@ body.light-mode #portalNav,body.light-mode #portalWorkspace{background:#fff;colo
 .group-compose{display:flex;gap:10px;padding:13px;background:#fff;border-top:1px solid #e5ebf3}
 .group-compose input{flex:1;min-width:0;border:1px solid #dce5ef;border-radius:13px;padding:12px 14px;background:#f8fafd;color:#20344f;font:inherit;outline:none}
 @media(max-width:650px){.group-chat-shell{height:calc(100vh - 270px);min-height:390px}.group-chat-head{padding:11px}.group-chat-messages{padding:12px}.group-bubble{max-width:90%}}
+
+.announcement-card{border-right:4px solid #2878dc}
+.announcement-card.is-read{opacity:.82;border-right-color:#aab8ca}
+.announcement-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.mobile-chat-back{display:none;border:0;border-radius:10px;background:#eaf3ff;color:#2878dc;font-size:25px;width:36px;height:36px}
+.chat-top-title{min-width:0;flex:1}
+@media(max-width:600px){
+ #portalLayout{display:flex;flex-direction:column;gap:8px;margin:6px auto;padding:0 6px}
+ #portalNav{position:sticky;top:0;z-index:20;display:flex;flex-direction:row;overflow-x:auto;gap:4px;padding:7px;border-radius:14px;scrollbar-width:none}
+ #portalNav::-webkit-scrollbar{display:none}
+ #portalNav .portal-nav-title{display:none}
+ .portal-nav-btn{width:auto;flex:none;padding:9px 11px;font-size:11px;white-space:nowrap}
+ #portalWorkspace{padding:12px;border-radius:16px;min-height:calc(100dvh - 90px)}
+ .portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .portal-form{grid-template-columns:1fr}
+ .portal-form .wide{grid-column:auto}
+ .portal-card{padding:14px}
+ .portal-inline{flex-wrap:wrap}
+ .portal-inline>*{min-width:0;flex:1}
+ .messenger{height:calc(100dvh - 115px);min-height:430px;grid-template-columns:minmax(105px,34%) minmax(0,1fr);gap:6px;padding:0 6px;margin:8px auto}
+ .chat-sidebar,.chat-main{border-radius:14px}
+ .chat-top{gap:7px;padding:9px}
+ .mobile-chat-back{display:block}
+ .refresh-btn{font-size:0;width:34px;height:34px;padding:0}
+ .refresh-btn:after{content:"↻";font-size:18px}
+ .messages{padding:10px}
+ .message-compose textarea{font-size:14px;min-width:0}
+ .message-compose .btn{font-size:11px;padding:10px}
+ .messenger.mobile-chat-open{grid-template-columns:minmax(0,1fr)}
+ .messenger.mobile-chat-open .chat-sidebar{display:none}
+ .messenger:not(.mobile-chat-open) .chat-main{display:none}
+}
+@media(max-width:380px){
+ .portal-nav-btn{padding:8px 9px;font-size:10px}
+ .messenger{grid-template-columns:100px minmax(0,1fr)}
+ .side-heading h2{font-size:12px}
+ .person-meta b{font-size:9px}
+}
