@@ -25,6 +25,24 @@ function shell(){
  layout.append(navEl,work);head.insertAdjacentElement("afterend",layout);
  const messagePage=document.createElement("div");messagePage.id="portalMessages";messagePage.append(messenger);
  work.append(messagePage);
+ const mobileStyle=document.createElement("style");
+ mobileStyle.id="payvandResponsiveStyle";
+ mobileStyle.textContent=`
+ #portalLayout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;max-width:1440px;margin:18px auto;padding:0 18px;align-items:start}
+ #portalNav{position:sticky;top:14px;display:flex;flex-direction:column;gap:7px;padding:14px;background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:18px;min-width:0}
+ .portal-nav-title{font-weight:800;padding:8px 10px 14px}
+ .portal-nav-btn{text-align:right;border:0;border-radius:12px;padding:12px 13px;background:transparent;color:inherit;display:flex;align-items:center;gap:10px;cursor:pointer}
+ .portal-nav-btn.active{background:rgba(37,99,235,.11);color:#2563eb;font-weight:800}
+ #portalWorkspace{min-width:0;width:100%}
+ #portalPageContent{max-width:1100px;margin:0 auto}
+ .portal-grade-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 24px}
+ .portal-grade-card{background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:18px;padding:18px;box-shadow:0 8px 24px rgba(15,23,42,.05)}
+ .portal-grade-card h3{margin:0 0 8px}.portal-grade-card p{line-height:1.8}
+ .portal-grade-card a{display:inline-flex;margin-top:8px;padding:10px 14px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700}
+ @media(max-width:850px){#portalLayout{grid-template-columns:1fr;gap:12px;padding:0 10px}#portalNav{position:static;flex-direction:row;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;padding:8px}#portalNav .portal-nav-title{display:none}.portal-nav-btn{flex:0 0 auto;padding:10px 12px}#portalWorkspace{width:100%}.portal-grade-grid{grid-template-columns:1fr}}
+ @media(max-width:600px){#portalLayout{margin:8px auto;padding:0 7px}.portal-page-head h1{font-size:22px}.portal-form{grid-template-columns:1fr!important}.portal-form .wide{grid-column:1!important}.portal-card{padding:14px!important;border-radius:15px!important}.portal-inline{flex-wrap:wrap}.portal-inline>*{max-width:100%;min-width:0}.portal-actions{flex-wrap:wrap}.portal-actions button{flex:1 1 auto}.messenger{height:calc(100dvh - 135px);min-height:420px;margin:8px auto;padding:0 7px;grid-template-columns:minmax(0,1fr)!important;gap:8px}.messenger.mobile-chat-open{grid-template-columns:minmax(0,1fr)!important}.chat-sidebar,.chat-main{border-radius:15px}.messages{padding:12px}.message-compose{gap:7px;padding:8px}.message-compose textarea{min-width:0}}
+ `;
+ document.head.append(mobileStyle);
 }
 function drawNav(){
  const navEl=$p("portalNav");navEl.innerHTML='<div class="portal-nav-title">فضای آموزشی پیوند</div>';
@@ -109,9 +127,12 @@ async function render(key){
    if(teacher())content+='<div class="portal-form"><label>کلاس<select id="timeClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label><label>روز<select id="timeDay">'+days.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label>'+field("درس","timeSubject","مثلاً علوم")+field("کلاس/اتاق","timeRoom","اتاق ۲")+field("شروع","timeStart","08:00","time")+field("پایان","timeEnd","09:00","time")+'<div class="wide">'+button("افزودن به برنامه","addTimetableBtn")+'</div></div>';
    const items=d.entries||[];content+='<div class="portal-list">'+(items.length?items.map(t=>'<article class="portal-card"><h3>'+days[t.weekday]+' · '+esc(t.subject||t.className)+'</h3><p>'+esc(t.startTime)+' تا '+esc(t.endTime)+' · '+esc(t.room||"بدون اتاق")+'</p><span class="portal-chip">'+esc(t.className)+'</span></article>').join(""):empty("برنامه‌ای ثبت نشده است."))+'</div>';
   }else if(key==="library"){
-   const d=await request("library");title="کتابخانه دیجیتال";desc="منابع آموزشی و پیوندهای مفید";
-   if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","کتاب، ویدئو، جزوه")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
-   const items=d.items||[];content+='<div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("کتابخانه هنوز خالی است."))+'</div>';
+   const d=await request("library");title="کتابخانه دیجیتال";desc="کتاب‌های درسی پایه‌های هفتم، هشتم و نهم و منابع آموزشی";
+   content+='<div class="portal-card"><h3>کتاب‌های رسمی درسی</h3><p>برای اطمینان از دریافت نسخه درست و به‌روز، کتاب‌ها از پایگاه رسمی کتاب‌های درسی آموزش‌وپرورش دریافت می‌شوند. سال تحصیلی و پایه را در پایگاه انتخاب کن.</p><div class="portal-grade-grid">'+[
+    ["هفتم","پایه هفتم"],["هشتم","پایه هشتم"],["نهم","پایه نهم"]
+   ].map(g=>'<article class="portal-grade-card"><h3>پایه '+g[0]+'</h3><p>فهرست کتاب‌های درسی، نسخه PDF و نسخه‌های به‌روز این پایه.</p><a href="https://chap.sch.ir/" target="_blank" rel="noopener noreferrer">مشاهده کتاب‌های '+g[1]+' ↗</a></article>').join("")+'</div><small class="portal-muted">منبع رسمی: پایگاه کتاب‌های درسی سازمان پژوهش و برنامه‌ریزی آموزشی</small></div>';
+   if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","مثلاً پایه هفتم / ریاضی")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
+   const items=d.items||[];content+='<h3>سایر منابع آموزشی</h3><div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("هنوز منبع دیگری اضافه نشده است."))+'</div>';
   }else if(key==="admin"){
    if(!manager()){await go("home");return}
    const d=await request("users");title="مدیریت کاربران";desc="مدیریت نقش‌ها و دسترسی‌ها";
