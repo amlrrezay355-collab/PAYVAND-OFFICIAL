@@ -169,6 +169,8 @@ async function handleApi(request, env) {
       }, 400);
     }
 
+    let registrationStage = "DATABASE_CHECK";
+
     try {
       const existing = await env.DB.prepare(`
         SELECT id
@@ -187,8 +189,10 @@ async function handleApi(request, env) {
         }, 409);
       }
 
+      registrationStage = "PASSWORD_HASH";
       const passwordData = await hashPassword(password);
 
+      registrationStage = "USER_INSERT";
       const result = await env.DB.prepare(`
         INSERT INTO users (
           full_name,
@@ -216,14 +220,15 @@ async function handleApi(request, env) {
 
     } catch (error) {
       const errorText = String(error?.message || "").toLowerCase();
-      let diagnostic = "UNKNOWN";
+      let diagnostic = registrationStage;
 
-      if (errorText.includes("no such table")) diagnostic = "TABLE_MISSING";
-      else if (errorText.includes("no such column")) diagnostic = "COLUMN_MISSING";
-      else if (errorText.includes("unique")) diagnostic = "DUPLICATE_VALUE";
-      else if (errorText.includes("constraint")) diagnostic = "CONSTRAINT_FAILURE";
-      else if (errorText.includes("binding")) diagnostic = "DATABASE_BINDING";
-      else if (errorText.includes("crypto") || errorText.includes("subtle")) diagnostic = "CRYPTO_ERROR";
+      if (errorText.includes("no such table")) diagnostic += "_TABLE_MISSING";
+      else if (errorText.includes("no such column")) diagnostic += "_COLUMN_MISSING";
+      else if (errorText.includes("unique")) diagnostic += "_DUPLICATE_VALUE";
+      else if (errorText.includes("constraint")) diagnostic += "_CONSTRAINT_FAILURE";
+      else if (errorText.includes("binding") || errorText.includes("undefined") || errorText.includes("prepare")) diagnostic += "_DATABASE_BINDING_OR_ACCESS";
+      else if (errorText.includes("crypto") || errorText.includes("subtle")) diagnostic += "_CRYPTO_ERROR";
+      else diagnostic += "_UNCLASSIFIED";
 
       console.error("PAYVAND REGISTRATION ERROR:", error);
 
