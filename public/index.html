@@ -77,6 +77,45 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 .dash-card{background:var(--panel);padding:30px;border-radius:20px;border:1px solid var(--line)}
 @media(max-width:800px){.hero{grid-template-columns:1fr;padding-top:55px}h1{font-size:36px}.features{grid-template-columns:1fr 1fr}.preview{max-width:550px}}
 @media(max-width:520px){.nav{padding:0 5%;height:68px}.brand{font-size:19px}.nav-actions .secondary{display:none}.hero{padding:45px 6%}h1{font-size:31px}.features{grid-template-columns:1fr}.hero p{font-size:13px}}
+
+.messenger{max-width:1250px;height:calc(100vh - 100px);min-height:520px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+.chat-sidebar,.chat-main{background:var(--panel);border:1px solid var(--line);border-radius:20px;min-height:0;overflow:hidden}
+.chat-sidebar{display:flex;flex-direction:column}
+.side-heading{padding:20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.side-heading h2{font-size:18px;margin:0}
+.search-wrap{padding:14px}
+.search-wrap input{width:100%;background:#09172d;border:1px solid #345070;color:white;padding:13px;border-radius:12px;outline:none}
+.search-wrap input:focus{border-color:var(--cyan)}
+.list-caption{padding:8px 18px;color:var(--muted);font-size:12px}
+.search-results,.conversation-list{overflow-y:auto}
+.search-results:empty{display:none}
+.search-result,.conversation-item{padding:13px 17px;border-bottom:1px solid #223653;cursor:pointer;display:flex;align-items:center;gap:12px}
+.search-result:hover,.conversation-item:hover,.conversation-item.selected{background:#1b3555}
+.avatar{width:42px;height:42px;flex:none;border-radius:14px;background:linear-gradient(135deg,#398bff,#25d6ce);display:grid;place-items:center;color:#07162a;font-weight:800}
+.person-meta{min-width:0;flex:1}
+.person-meta b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.person-meta small{display:block;color:var(--muted);font-size:11px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-state{padding:22px;text-align:center;color:var(--muted);font-size:12px;line-height:2}
+.chat-main{position:relative;display:flex;flex-direction:column}
+.chat-welcome{margin:auto;text-align:center;padding:30px;max-width:480px}
+.welcome-symbol{width:76px;height:76px;border-radius:24px;margin:0 auto 18px;background:#1a3b59;color:var(--cyan);display:grid;place-items:center;font-size:35px}
+.chat-welcome h2{font-size:21px}
+.chat-welcome p{color:var(--muted);font-size:13px;line-height:2}
+.active-chat{height:100%;min-height:0;display:flex;flex-direction:column}
+.chat-top{padding:17px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.chat-top b{display:block}
+.chat-top small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.refresh-btn{padding:8px 12px;font-size:11px}
+.messages{flex:1;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:12px}
+.chat-bubble{max-width:min(78%,560px);padding:11px 14px;border-radius:15px;background:#1b3555;align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.9;font-size:13px}
+.chat-bubble.mine{align-self:flex-end;background:#155b69}
+.chat-bubble small{display:block;color:#b8c8d9;font-size:10px;margin-top:5px;text-align:left}
+.message-compose{padding:14px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:flex-end}
+.message-compose textarea{resize:none;flex:1;max-height:120px;background:#09172d;color:white;border:1px solid #345070;border-radius:13px;padding:12px;outline:none}
+.message-compose textarea:focus{border-color:var(--cyan)}
+.chat-notice{min-height:20px;padding:0 16px 8px;color:#ff9999;font-size:11px}
+@media(max-width:760px){.messenger{height:calc(100vh - 85px);min-height:0;margin:10px auto;padding:0 8px;grid-template-columns:115px 1fr;gap:8px}.side-heading{padding:12px 8px;display:block}.side-heading h2{font-size:14px}.side-heading .online{font-size:9px}.search-wrap{padding:7px}.search-wrap input{font-size:10px;padding:10px 6px}.search-result,.conversation-item{padding:10px 7px;gap:6px;display:block;text-align:center}.avatar{margin:auto;width:34px;height:34px}.person-meta b{font-size:10px}.person-meta small{font-size:9px}.list-caption{padding:8px 4px;font-size:10px;text-align:center}.chat-top{padding:12px}.messages{padding:12px}.chat-bubble{max-width:90%;font-size:12px}.message-compose{padding:8px;gap:6px}.message-compose .btn{padding:10px}.chat-welcome{padding:12px}.chat-welcome h2{font-size:16px}.chat-welcome p{font-size:11px}.refresh-btn{font-size:9px;padding:7px}}
+
 </style>
 </head>
 <body>
@@ -136,16 +175,26 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 
 <div id="dashboard" class="dashboard">
  <header class="dash-head">
-  <div class="brand"><div class="logo">پ</div> پیوند</div>
-  <button class="btn secondary" onclick="logout()">خروج از حساب</button>
+  <div class="brand"><div class="logo">پ</div><div>پیوند<small>پیام‌رسان مدرسه</small></div></div>
+  <div style="display:flex;align-items:center;gap:12px"><span id="topUser" style="color:var(--muted);font-size:13px"></span><button class="btn secondary" onclick="logout()">خروج</button></div>
  </header>
- <main class="dash-content">
-  <div class="dash-card">
-   <h2 id="welcome">به پیوند خوش آمدی</h2>
-   <p style="color:var(--muted)">حساب کاربری تو با موفقیت فعال شد.</p>
-   <p id="userRole"></p>
-   <p>بخش‌های آموزشی و پیام‌رسان در مراحل بعدی تکمیل می‌شوند.</p>
-  </div>
+ <main class="messenger">
+  <aside class="chat-sidebar">
+   <div class="side-heading"><h2>گفت‌وگوها</h2><span class="online">● آنلاین</span></div>
+   <div class="search-wrap"><input id="userSearch" placeholder="جست‌وجوی نام یا نام کاربری..." autocomplete="off"></div>
+   <div id="searchResults" class="search-results"></div>
+   <div class="list-caption">پیام‌های اخیر</div>
+   <div id="conversationList" class="conversation-list"><div class="empty-state">در حال دریافت گفتگوها...</div></div>
+  </aside>
+  <section class="chat-main">
+   <div id="chatWelcome" class="chat-welcome"><div class="welcome-symbol">✉</div><h2>به پیام‌رسان پیوند خوش آمدی</h2><p>برای شروع، یک کاربر را جست‌وجو کن یا یکی از گفت‌وگوهایت را انتخاب کن.</p></div>
+   <div id="activeChat" class="active-chat" style="display:none">
+    <div class="chat-top"><div><b id="chatTitle">گفت‌وگو</b><small id="chatSubtitle"></small></div><button class="btn secondary refresh-btn" onclick="loadMessages()">به‌روزرسانی</button></div>
+    <div id="messages" class="messages"></div>
+    <form id="messageForm" class="message-compose"><textarea id="messageInput" maxlength="4000" rows="1" placeholder="پیامت را بنویس..." required></textarea><button class="btn primary" id="sendMessageBtn" type="submit">ارسال</button></form>
+    <div id="chatNotice" class="chat-notice" aria-live="polite"></div>
+   </div>
+  </section>
  </main>
 </div>
 
@@ -299,6 +348,9 @@ function showDashboard(user){
  };
 
  $("userRole").textContent = "نقش حساب: " + (roles[user.role] || user.role || "کاربر");
+ $("topUser").textContent = user.fullName;
+ currentUserId = user.id;
+ loadConversations();
 }
 
 async function logout(){
@@ -326,6 +378,111 @@ async function restoreSession(){
   console.log("Session restore failed");
  }
 }
+
+
+let currentUserId=null;
+let activeConversationId=null;
+let activeOtherName="";
+let messagePoll=null;
+let searchTimer=null;
+
+async function getApi(path){
+ const response=await fetch(path,{credentials:"same-origin",cache:"no-store"});
+ const data=await response.json().catch(()=>({message:"پاسخ سرور نامعتبر است."}));
+ if(!response.ok) throw new Error(data.message||"خطا در دریافت اطلاعات");
+ return data;
+}
+function initials(name){return (name||"؟").trim().slice(0,1)}
+function safeTime(value){
+ if(!value) return "";
+ const d=new Date(value.replace(" ","T")+"Z");
+ return isNaN(d.getTime())?"":d.toLocaleString("fa-IR",{hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"});
+}
+async function loadConversations(){
+ try{
+  const data=await getApi("/api/conversations");
+  const box=$("conversationList");box.textContent="";
+  if(!data.conversations.length){box.innerHTML='<div class="empty-state">هنوز گفت‌وگویی نداری.<br>از قسمت جست‌وجو یک نفر را پیدا کن.</div>';return}
+  data.conversations.forEach(c=>{
+   const item=document.createElement("div");
+   item.className="conversation-item"+(Number(c.id)===activeConversationId?" selected":"");
+   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=initials(c.otherName||c.title||"گفت‌وگو");
+   const meta=document.createElement("div");meta.className="person-meta";
+   const name=document.createElement("b");name.textContent=c.otherName||c.title||"گفت‌وگوی خصوصی";
+   const preview=document.createElement("small");preview.textContent=c.lastMessage||"هنوز پیامی ارسال نشده";
+   meta.append(name,preview);item.append(avatar,meta);
+   item.addEventListener("click",()=>openConversation(c.id,c.otherName||c.otherUsername||"گفت‌وگو",c.otherUsername||""));
+   box.append(item);
+  });
+ }catch(e){$("conversationList").textContent=e.message}
+}
+$("userSearch").addEventListener("input",()=>{
+ clearTimeout(searchTimer);
+ const q=$("userSearch").value.trim();
+ searchTimer=setTimeout(()=>searchUsers(q),300);
+});
+async function searchUsers(q){
+ const box=$("searchResults");box.textContent="";
+ if(q.length<2)return;
+ try{
+  const data=await getApi("/api/users/search?q="+encodeURIComponent(q));
+  if(!data.users.length){box.innerHTML='<div class="empty-state">کاربری پیدا نشد.</div>';return}
+  data.users.forEach(u=>{
+   const item=document.createElement("div");item.className="search-result";
+   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=initials(u.fullName);
+   const meta=document.createElement("div");meta.className="person-meta";
+   const name=document.createElement("b");name.textContent=u.fullName;
+   const username=document.createElement("small");username.textContent="@"+u.username;
+   meta.append(name,username);item.append(avatar,meta);
+   item.addEventListener("click",()=>startConversation(u.username,u.fullName));
+   box.append(item);
+  });
+ }catch(e){box.textContent=e.message}
+}
+async function startConversation(username,name){
+ try{
+  const data=await api("conversations",{username});
+  $("searchResults").textContent="";$("userSearch").value="";
+  await loadConversations();
+  openConversation(data.conversationId,name,username);
+ }catch(e){$("searchResults").textContent=e.message}
+}
+async function openConversation(id,name,username){
+ activeConversationId=Number(id);activeOtherName=name;activeUsername=username;
+ $("chatWelcome").style.display="none";$("activeChat").style.display="flex";
+ $("chatTitle").textContent=name;$("chatSubtitle").textContent=username?"@"+username:"گفت‌وگوی خصوصی";
+ await loadMessages();
+ await loadConversations();
+ if(messagePoll)clearInterval(messagePoll);
+ messagePoll=setInterval(()=>{if(activeConversationId)loadMessages(true)},5000);
+}
+async function loadMessages(silent=false){
+ if(!activeConversationId)return;
+ try{
+  const data=await getApi("/api/messages?conversationId="+activeConversationId);
+  const box=$("messages");const oldScroll=box.scrollTop;const nearBottom=box.scrollHeight-box.clientHeight-oldScroll<100;
+  box.textContent="";
+  data.messages.forEach(m=>{
+   const bubble=document.createElement("div");bubble.className="chat-bubble"+(Number(m.senderId)===Number(currentUserId)?" mine":"");
+   const body=document.createElement("div");body.textContent=m.body;
+   const meta=document.createElement("small");meta.textContent=(Number(m.senderId)===Number(currentUserId)?"شما":m.senderName)+" · "+safeTime(m.createdAt);
+   bubble.append(body,meta);box.append(bubble);
+  });
+  if(nearBottom||!silent)box.scrollTop=box.scrollHeight;
+  $("chatNotice").textContent="";
+ }catch(e){if(!silent)$("chatNotice").textContent=e.message}
+}
+$("messageForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const input=$("messageInput"),message=input.value.trim();
+ if(!message||!activeConversationId)return;
+ const btn=$("sendMessageBtn");btn.disabled=true;
+ try{
+  await api("messages",{conversationId:activeConversationId,message});
+  input.value="";await loadMessages();await loadConversations();
+ }catch(e){$("chatNotice").textContent=e.message}
+ finally{btn.disabled=false;input.focus()}
+});
 
 restoreSession();
 </script>
