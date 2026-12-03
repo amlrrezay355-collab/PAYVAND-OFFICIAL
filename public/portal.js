@@ -2,13 +2,13 @@
 "use strict";
 const $p=id=>document.getElementById(id);
 let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null;
-const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"سازنده",representative:"نماینده"};
+const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","⌂","خانه"],["messages","✉","پیام‌رسان"],["classes","▦","کلاس‌های من"],["groups","◉","گروه‌ها"],
  ["announcements","▤","اطلاعیه‌ها"],["assignments","✓","تکالیف"],["dailyTasks","☀","تکلیف روزانه"],["quizzes","✎","آزمون‌ها"],["timetable","▦","برنامه هفتگی"],["library","▣","کتابخانه"],["admin","⚙","مدیریت"]
 ];
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const manager=()=>["admin","creator","vip"].includes(String(portalUser?.role||"").toLowerCase());
+const manager=()=>["admin","creator"].includes(String(portalUser?.role||"").toLowerCase());
 const teacher=()=>manager()||portalUser?.role==="teacher";
 async function request(path,method="GET",body){
  const res=await fetch("/api/platform/"+path,{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
