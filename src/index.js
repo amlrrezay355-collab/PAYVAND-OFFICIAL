@@ -22,31 +22,29 @@ async function hashPassword(password, saltHex = null) {
         )
       : crypto.getRandomValues(new Uint8Array(16));
 
-    stage = "PASSWORD_PBKDF2_IMPORT";
-    const cryptoModule = await import("node:crypto");
-    const pbkdf2 = cryptoModule.pbkdf2;
+    stage = "PASSWORD_IMPORT_KEY";
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
 
-    if (typeof pbkdf2 !== "function") {
-      throw new Error("PBKDF2_FUNCTION_UNAVAILABLE");
-    }
-
-    stage = "PASSWORD_PBKDF2_EXECUTION";
-    const bits = await new Promise((resolve, reject) => {
-      pbkdf2(
-        password,
+    stage = "PASSWORD_DERIVE_BITS";
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
         salt,
-        310000,
-        32,
-        "sha256",
-        (error, derivedKey) => {
-          if (error) reject(error);
-          else resolve(derivedKey);
-        }
-      );
-    });
+        iterations: 310000,
+        hash: "SHA-256"
+      },
+      key,
+      256
+    );
 
     stage = "PASSWORD_FORMAT";
-    const hash = Array.from(bits)
+    const hash = Array.from(new Uint8Array(bits))
       .map(x => x.toString(16).padStart(2, "0"))
       .join("");
 
