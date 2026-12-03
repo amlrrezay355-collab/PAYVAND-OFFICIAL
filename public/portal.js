@@ -44,43 +44,54 @@ function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(lab
 function button(label,id){return '<button class="btn primary" id="'+id+'" type="button">'+esc(label)+'</button>'}
 async function render(key){
  try{
- if(key==="home"){
-  const d=await request("overview"),s=d.stats||{};
-  const cards=[["کلاس‌ها",s.classes||0],["تکالیف",s.assignments||0],["اطلاعیه‌ها",s.announcements||0],["منابع کتابخانه",s.library||0]];
-  page("سلام، "+(portalUser.fullName||portalUser.username),"نقش شما: "+(labels[portalUser.role]||portalUser.role),""
-   +'<div class="portal-grid">'+cards.map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>'
-   +'<div class="portal-card"><h3>به پیوند خوش آمدی</h3><p>محیط یکپارچه ارتباط و آموزش؛ از نوار کناری بخش موردنظر را باز کن.</p><span class="portal-chip">حساب امن</span><span class="portal-chip">ذخیره‌سازی مرکزی</span><span class="portal-chip">دسترسی بر اساس نقش</span></div>'
-   +'<h3>آخرین اطلاعیه‌ها</h3><div class="portal-list">'+((d.announcements||[]).map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join("")||empty("هنوز اطلاعیه‌ای منتشر نشده است."))+'</div>');
- }else if(key==="classes"){
-  const d=await request("classes");portalClasses=d.classes||[];
-  const can=teacher();
-  const form=can?'<h3>ساخت کلاس جدید</h3><div class="portal-form">'+field("نام کلاس","className","مثلاً هشتم / کلاس ۲")+field("درس","classSubject","مثلاً ریاضی")+textArea("توضیحات","classDescription","توضیح کوتاه درباره کلاس")+'<div class="wide">'+button("ساخت کلاس","createClassBtn")+'</div></div>':"";
-  page("کلاس‌های من","کلاس‌های آموزشی و عضویت با کد کلاس",'<div class="portal-card"><div class="portal-inline"><input id="joinClassCode" placeholder="کد عضویت کلاس"><button class="btn secondary" id="joinClassBtn">پیوستن به کلاس</button></div></div>'+form+'<div class="portal-list">'+(portalClasses.map(c=>'<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(can?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+'</article>').join("")||empty("هنوز عضو کلاسی نیستی."))+'</div>');
- }else if(key==="groups"){
-  const d=await request("groups");
-  page("گروه‌ها","گروه‌های گفت‌وگو و همکاری",'<div class="portal-form">'+field("نام گروه","groupTitle","مثلاً کلاس هشتم") +textArea("توضیحات","groupDescription")+'<div class="wide">'+button("ساخت گروه","createGroupBtn")+'</div></div><div class="portal-list">'+((d.groups||[]).map(g=>'<article class="portal-card"><h3>'+esc(g.title)+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><button class="btn secondary" data-group="'+g.id+'">باز کردن گفت‌وگو</button></article>').join(""))||empty("گروهی نداری؛ می‌توانی اولین گروهت را بسازی."))+'</div>');
- }else if(key==="announcements"){
-  const d=await request("announcements");
-  page("اطلاعیه‌ها","خبرها و اطلاع‌رسانی‌های مدرسه",(teacher()?'<div class="portal-form">'+field("عنوان اطلاعیه","annTitle","عنوان")+textArea("متن اطلاعیه","annBody","متن کامل")+'<div class="wide">'+button("انتشار اطلاعیه","publishAnnBtn")+'</div></div>':"")+'<div class="portal-list">'+((d.announcements||[]).map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join(""))||empty("اطلاعیه‌ای وجود ندارد."))+'</div>');
- }else if(key==="assignments"){
-  const [d,c]=await Promise.all([request("assignments"),request("classes")]);portalClasses=c.classes||[];
-  page("تکالیف","تکالیف کلاسی و ارسال پاسخ",(teacher()?'<div class="portal-form"><label>کلاس<select id="assignmentClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+field("عنوان تکلیف","assignmentTitle","عنوان")+textArea("شرح تکلیف","assignmentDescription") +field("مهلت تحویل","assignmentDue","2026-12-10","date")+'<div class="wide">'+button("ثبت تکلیف","createAssignmentBtn")+'</div></div>':"")+'<div class="portal-list">'+((d.assignments||[]).map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.description)+'</p><span class="portal-chip">'+esc(a.className)+'</span><span class="portal-chip">مهلت: '+esc(a.dueAt||"تعیین نشده")+'</span>'+(portalUser.role==="student"?'<textarea id="submission-'+a.id+'" placeholder="پاسخ تکلیف را بنویس...">'+esc(a.mySubmission||"")+'</textarea><button class="btn secondary" data-submit-assignment="'+a.id+'">ثبت پاسخ</button>':"")+'</article>').join(""))||empty("تکلیفی برای نمایش وجود ندارد."))+'</div>');
- }else if(key==="quizzes"){
-  const d=await request("quizzes");
-  page("آزمون‌ها","آزمون‌های آموزشی و ثبت نتیجه",(teacher()?'<div class="portal-form">'+field("عنوان آزمون","quizTitle","عنوان")+textArea("توضیحات","quizDescription")+field("متن سؤال","quizQuestion","سؤال اول")+field("گزینه‌ها با | جدا شوند","quizOptions","گزینه ۱ | گزینه ۲ | گزینه ۳")+field("شماره گزینه درست (از 1)","quizCorrect","1","number")+'<div class="wide">'+button("ساخت آزمون یک‌سؤالی","createQuizBtn")+'</div></div>':"")+'<div class="portal-list">'+((d.quizzes||[]).map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span><button class="btn secondary" data-quiz="'+q.id+'">شروع آزمون</button></article>').join(""))||empty("هنوز آزمونی منتشر نشده است."))+'</div>');
- }else if(key==="timetable"){
-  const [d,c]=await Promise.all([request("timetable"),request("classes")]);portalClasses=c.classes||[];
-  const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
-  page("برنامه هفتگی","زمان‌بندی کلاس‌ها",(teacher()?'<div class="portal-form"><label>کلاس<select id="timeClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label><label>روز<select id="timeDay">'+days.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label>'+field("درس","timeSubject","مثلاً علوم")+field("کلاس/اتاق","timeRoom","اتاق ۲")+field("شروع","timeStart","08:00","time")+field("پایان","timeEnd","09:00","time")+'<div class="wide">'+button("افزودن به برنامه","addTimetableBtn")+'</div></div>':"")+'<div class="portal-list">'+((d.entries||[]).map(t=>'<article class="portal-card"><h3>'+days[t.weekday]+' · '+esc(t.subject||t.className)+'</h3><p>'+esc(t.startTime)+' تا '+esc(t.endTime)+' · '+esc(t.room||"بدون اتاق")+'</p><span class="portal-chip">'+esc(t.className)+'</span></article>').join(""))||empty("برنامه‌ای ثبت نشده است."))+'</div>');
- }else if(key==="library"){
-  const d=await request("library");
-  page("کتابخانه دیجیتال","منابع آموزشی و پیوندهای مفید",(teacher()?'<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","کتاب، ویدئو، جزوه")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>':"")+'<div class="portal-list">'+((d.items||[]).map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""))||empty("کتابخانه هنوز خالی است."))+'</div>');
- }else if(key==="admin"){
-  if(!manager()){go("home");return}
-  const d=await request("users");
-  page("مدیریت کاربران","مدیریت نقش‌ها و دسترسی‌ها",'<div class="portal-list">'+(d.users||[]).map(u=>'<article class="portal-card"><h3>'+esc(u.fullName)+' · #'+u.id+'</h3><p>@'+esc(u.username)+' · نقش فعلی: '+esc(labels[u.role]||u.role)+'</p><div class="portal-inline"><select id="role-'+u.id+'"><option value="student">دانش‌آموز</option><option value="teacher">معلم</option><option value="admin" '+(portalUser.role==="creator"?"":"disabled")+'>مدیر</option></select><button class="btn secondary" data-role-user="'+u.id+'">ذخیره نقش</button></div></article>').join("")+'</div>');
- }
- }catch(err){page("خطا در بارگذاری", "ارتباط با سرور برقرار نشد",empty(err.message));}
+  let title="",desc="",content="";
+  if(key==="home"){
+   const d=await request("overview"),s=d.stats||{};
+   title="سلام، "+(portalUser.fullName||portalUser.username);desc="نقش شما: "+(labels[portalUser.role]||portalUser.role);
+   content='<div class="portal-grid">'+[["کلاس‌ها",s.classes||0],["تکالیف",s.assignments||0],["اطلاعیه‌ها",s.announcements||0],["منابع کتابخانه",s.library||0]].map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>';
+   content+='<div class="portal-card"><h3>به پیوند خوش آمدی</h3><p>محیط یکپارچه ارتباط و آموزش؛ از نوار کناری بخش موردنظر را باز کن.</p></div><h3>آخرین اطلاعیه‌ها</h3><div class="portal-list">';
+   const posts=d.announcements||[];
+   content+=posts.length?posts.map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join(""):empty("هنوز اطلاعیه‌ای منتشر نشده است.");
+   content+='</div>';
+  }else if(key==="classes"){
+   const d=await request("classes");portalClasses=d.classes||[];
+   title="کلاس‌های من";desc="کلاس‌های آموزشی و عضویت با کد کلاس";
+   content='<div class="portal-card"><div class="portal-inline"><input id="joinClassCode" placeholder="کد عضویت کلاس"><button class="btn secondary" id="joinClassBtn">پیوستن به کلاس</button></div></div>';
+   if(teacher())content+='<div class="portal-form">'+field("نام کلاس","className","مثلاً هشتم / کلاس ۲")+field("درس","classSubject","مثلاً ریاضی")+textArea("توضیحات","classDescription")+'<div class="wide">'+button("ساخت کلاس","createClassBtn")+'</div></div>';
+   content+='<div class="portal-list">'+(portalClasses.length?portalClasses.map(c=>'<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(teacher()?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+'</article>').join(""):empty("هنوز عضو کلاسی نیستی."))+'</div>';
+  }else if(key==="groups"){
+   const d=await request("groups");title="گروه‌ها";desc="گروه‌های گفت‌وگو و همکاری";
+   content='<div class="portal-form">'+field("نام گروه","groupTitle","مثلاً کلاس هشتم")+textArea("توضیحات","groupDescription")+'<div class="wide">'+button("ساخت گروه","createGroupBtn")+'</div></div><div class="portal-list">';
+   const items=d.groups||[];content+=items.length?items.map(g=>'<article class="portal-card"><h3>'+esc(g.title)+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><button class="btn secondary" data-group="'+g.id+'">باز کردن گفت‌وگو</button></article>').join(""):empty("گروهی نداری؛ می‌توانی اولین گروهت را بسازی.");content+='</div>';
+  }else if(key==="announcements"){
+   const d=await request("announcements");title="اطلاعیه‌ها";desc="خبرها و اطلاع‌رسانی‌های مدرسه";
+   if(teacher())content+='<div class="portal-form">'+field("عنوان اطلاعیه","annTitle","عنوان")+textArea("متن اطلاعیه","annBody","متن کامل")+'<div class="wide">'+button("انتشار اطلاعیه","publishAnnBtn")+'</div></div>';
+   const items=d.announcements||[];content+='<div class="portal-list">'+(items.length?items.map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join(""):empty("اطلاعیه‌ای وجود ندارد."))+'</div>';
+  }else if(key==="assignments"){
+   const pair=await Promise.all([request("assignments"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];
+   title="تکالیف";desc="تکالیف کلاسی و ارسال پاسخ";
+   if(teacher())content+='<div class="portal-form"><label>کلاس<select id="assignmentClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+field("عنوان تکلیف","assignmentTitle","عنوان")+textArea("شرح تکلیف","assignmentDescription")+field("مهلت تحویل","assignmentDue","","date")+'<div class="wide">'+button("ثبت تکلیف","createAssignmentBtn")+'</div></div>';
+   const items=d.assignments||[];content+='<div class="portal-list">'+(items.length?items.map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.description)+'</p><span class="portal-chip">'+esc(a.className)+'</span><span class="portal-chip">مهلت: '+esc(a.dueAt||"تعیین نشده")+'</span>'+(portalUser.role==="student"?'<textarea id="submission-'+a.id+'" placeholder="پاسخ تکلیف را بنویس...">'+esc(a.mySubmission||"")+'</textarea><button class="btn secondary" data-submit-assignment="'+a.id+'">ثبت پاسخ</button>':"")+'</article>').join(""):empty("تکلیفی برای نمایش وجود ندارد."))+'</div>';
+  }else if(key==="quizzes"){
+   const d=await request("quizzes");title="آزمون‌ها";desc="آزمون‌های آموزشی و ثبت نتیجه";
+   if(teacher())content+='<div class="portal-form">'+field("عنوان آزمون","quizTitle","عنوان")+textArea("توضیحات","quizDescription")+field("متن سؤال","quizQuestion","سؤال اول")+field("گزینه‌ها با | جدا شوند","quizOptions","گزینه ۱ | گزینه ۲ | گزینه ۳")+field("شماره گزینه درست (از 1)","quizCorrect","1","number")+'<div class="wide">'+button("ساخت آزمون یک‌سؤالی","createQuizBtn")+'</div></div>';
+   const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span><button class="btn secondary" data-quiz="'+q.id+'">شروع آزمون</button></article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
+  }else if(key==="timetable"){
+   const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
+   title="برنامه هفتگی";desc="زمان‌بندی کلاس‌ها";
+   if(teacher())content+='<div class="portal-form"><label>کلاس<select id="timeClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label><label>روز<select id="timeDay">'+days.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label>'+field("درس","timeSubject","مثلاً علوم")+field("کلاس/اتاق","timeRoom","اتاق ۲")+field("شروع","timeStart","08:00","time")+field("پایان","timeEnd","09:00","time")+'<div class="wide">'+button("افزودن به برنامه","addTimetableBtn")+'</div></div>';
+   const items=d.entries||[];content+='<div class="portal-list">'+(items.length?items.map(t=>'<article class="portal-card"><h3>'+days[t.weekday]+' · '+esc(t.subject||t.className)+'</h3><p>'+esc(t.startTime)+' تا '+esc(t.endTime)+' · '+esc(t.room||"بدون اتاق")+'</p><span class="portal-chip">'+esc(t.className)+'</span></article>').join(""):empty("برنامه‌ای ثبت نشده است."))+'</div>';
+  }else if(key==="library"){
+   const d=await request("library");title="کتابخانه دیجیتال";desc="منابع آموزشی و پیوندهای مفید";
+   if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","کتاب، ویدئو، جزوه")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
+   const items=d.items||[];content+='<div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("کتابخانه هنوز خالی است."))+'</div>';
+  }else if(key==="admin"){
+   if(!manager()){await go("home");return}
+   const d=await request("users");title="مدیریت کاربران";desc="مدیریت نقش‌ها و دسترسی‌ها";
+   content='<div class="portal-list">'+(d.users||[]).map(u=>'<article class="portal-card"><h3>'+esc(u.fullName)+' · #'+u.id+'</h3><p>@'+esc(u.username)+' · نقش فعلی: '+esc(labels[u.role]||u.role)+'</p><div class="portal-inline"><select id="role-'+u.id+'"><option value="student">دانش‌آموز</option><option value="teacher">معلم</option><option value="admin" '+(portalUser.role==="creator"?"":"disabled")+'>مدیر</option></select><button class="btn secondary" data-role-user="'+u.id+'">ذخیره نقش</button></div></article>').join("")+'</div>';
+  }
+  page(title,desc,content);
+ }catch(err){page("خطا در بارگذاری","ارتباط با سرور برقرار نشد",empty(err.message));}
 }
 function bindActions(){
  const w=$p("portalWorkspace");
