@@ -230,7 +230,8 @@ async function api(path,data){
  }
 
  if(!response.ok){
-  throw new Error(result.message || result.error || "خطایی در ارتباط با سرور رخ داد.");
+  const diagnostic = result.diagnostic ? " (کد تشخیصی: " + result.diagnostic + ")" : "";
+  throw new Error((result.message || result.error || "خطایی در ارتباط با سرور رخ داد.") + diagnostic);
  }
 
  return result;
