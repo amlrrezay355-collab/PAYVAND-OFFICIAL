@@ -129,8 +129,9 @@ function bindActions(){
 
  if(b.dataset.setRep){await request("classes/"+b.dataset.setRep+"/representative","PUT",{userId:$p("rep-"+b.dataset.setRep).value});alert("نماینده کلاس تعیین شد.");go("classes")}
  if(b.dataset.removeRep){await request("classes/"+b.dataset.removeRep+"/representative","DELETE");alert("نماینده عزل شد.");go("classes")}
+ if(b.dataset.leaveGroup){await request("groups/"+b.dataset.leaveGroup+"/leave","POST",{});alert("از گروه خارج شدی.");go("groups")}
  if(b.dataset.joinGroup){await request("groups/"+b.dataset.joinGroup+"/join","POST",{});alert("عضویت در گروه انجام شد.");go("groups")}
- if(b.dataset.groupMembers){const d=await request("groups/"+b.dataset.groupMembers+"/members");page("اعضای گروه","فهرست اعضای گروه",'<div class="portal-list">'+d.members.map(m=>'<article class="portal-card"><b>'+esc(m.fullName)+'</b><p>@'+esc(m.username)+' · '+esc(labels[m.role]||m.role)+'</p></article>').join("")+'</div>')}
+ if(b.dataset.groupMembers){const d=await request("groups/"+b.dataset.groupMembers+"/members");page("اعضای گروه","فهرست اعضای گروه",'<div class="portal-actions"><button class="btn secondary" data-leave-group="'+b.dataset.groupMembers+'">خروج از گروه</button></div><div class="portal-list">'+d.members.map(m=>'<article class="portal-card"><b>'+esc(m.fullName)+'</b><p>@'+esc(m.username)+' · '+esc(labels[m.role]||m.role)+'</p></article>').join("")+'</div>')}
  if(b.id==="saveDailyTaskBtn"){await request("daily-tasks","POST",{classId:$p("dailyTaskClass").value,title:$p("dailyTaskTitle").value,description:$p("dailyTaskDescription").value});alert("تکلیف امروز ثبت شد.");go("dailyTasks")}
  if(b.dataset.dailySubmit){await request("daily-tasks/"+b.dataset.dailySubmit+"/submissions","POST",{content:$p("dailyAnswer-"+b.dataset.dailySubmit).value});alert("پاسخ ثبت شد.");go("dailyTasks")}
  if(b.id==="createClassBtn"){const d=await request("classes","POST",{name:$p("className").value,subject:$p("classSubject").value,description:$p("classDescription").value});alert("کلاس ساخته شد. کد عضویت: "+d.class.joinCode);go("classes")}
