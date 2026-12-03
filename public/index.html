@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#09152c">
+<meta name="theme-color" content="#2878dc">\n<link rel="manifest" href="/manifest.webmanifest">
 <title>پیوند | سامانه هوشمند آموزشی</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap');
@@ -272,7 +272,7 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
   <section class="chat-main">
    <div id="chatWelcome" class="chat-welcome"><div class="welcome-symbol">✉</div><h2>به پیام‌رسان پیوند خوش آمدی</h2><p>برای شروع، یک کاربر را جست‌وجو کن یا یکی از گفت‌وگوهایت را انتخاب کن.</p></div>
    <div id="activeChat" class="active-chat" style="display:none">
-    <div class="chat-top"><div><b id="chatTitle">گفت‌وگو</b><small id="chatSubtitle"></small></div><button class="btn secondary refresh-btn" onclick="loadMessages()">به‌روزرسانی</button></div>
+    <div class="chat-top"><button class="mobile-chat-back" type="button" id="mobileChatBack" aria-label="بازگشت به فهرست گفت‌وگوها">‹</button><div class="chat-top-title"><b id="chatTitle">گفت‌وگو</b><small id="chatSubtitle"></small></div><button class="btn secondary refresh-btn" onclick="loadMessages()">به‌روزرسانی</button></div>
     <div id="messages" class="messages"></div>
     <form id="messageForm" class="message-compose"><textarea id="messageInput" maxlength="4000" rows="1" placeholder="پیامت را بنویس..." required></textarea><button class="btn primary" id="sendMessageBtn" type="submit">ارسال</button></form>
     <div id="chatNotice" class="chat-notice" aria-live="polite"></div>
@@ -554,6 +554,7 @@ async function startConversation(username,name){
 }
 async function openConversation(id,name,username){
  activeConversationId=Number(id);activeOtherName=name;activeUsername=username;
+ document.querySelector(".messenger")?.classList.add("mobile-chat-open");
  $("chatWelcome").style.display="none";$("activeChat").style.display="flex";
  $("chatTitle").textContent=name;$("chatSubtitle").textContent=username?"@"+username:"گفت‌وگوی خصوصی";
  await loadMessages();
@@ -734,8 +735,9 @@ async function removeContact(id){
  catch(e){$("contactsNotice").textContent=e.message;$("contactsNotice").className="panel-notice error"}
 }
 
+document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
   <script src="/portal.js?v=4"></script>
-</body>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
