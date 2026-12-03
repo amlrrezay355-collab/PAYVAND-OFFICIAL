@@ -1,3 +1,4 @@
+import { pbkdf2Sync, randomBytes } from "node:crypto";
 
 const COOKIE_NAME = "payvand_session";
 const SESSION_DAYS = 7;
@@ -16,44 +17,23 @@ async function hashPassword(password, saltHex = null) {
   let stage = "PASSWORD_SALT";
   try {
     const salt = saltHex
-      ? Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16))
-      : crypto.getRandomValues(new Uint8Array(16));
+      ? Buffer.from(saltHex, "hex")
+      : randomBytes(16);
 
-    stage = "PASSWORD_DERIVE_KEY";
-    const key = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(password),
-      { name: "PBKDF2" },
-      false,
-      ["deriveKey"]
+    stage = "PASSWORD_PBKDF2_SYNC";
+    const derived = pbkdf2Sync(
+      password,
+      salt,
+      310000,
+      32,
+      "sha256"
     );
-
-    stage = "PASSWORD_DERIVE_KEY_EXECUTION";
-    const derivedKey = await crypto.subtle.deriveKey(
-      {
-        name: "PBKDF2",
-        salt,
-        iterations: 310000,
-        hash: "SHA-256"
-      },
-      key,
-      { name: "HMAC", hash: "SHA-256", length: 256 },
-      true,
-      ["sign"]
-    );
-
-    stage = "PASSWORD_EXPORT";
-    const bits = await crypto.subtle.exportKey("raw", derivedKey);
 
     stage = "PASSWORD_FORMAT";
-    const hash = Array.from(new Uint8Array(bits))
-      .map(x => x.toString(16).padStart(2, "0"))
-      .join("");
-    const saltString = Array.from(salt)
-      .map(x => x.toString(16).padStart(2, "0"))
-      .join("");
-
-    return { hash, salt: saltString };
+    return {
+      hash: derived.toString("hex"),
+      salt: salt.toString("hex")
+    };
   } catch (error) {
     const wrapped = new Error(stage);
     wrapped.name = error?.name || "PasswordHashError";
