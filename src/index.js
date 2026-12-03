@@ -97,6 +97,52 @@ async function handleApi(request, env) {
   const path = url.pathname;
   const method = request.method;
 
+  if (method === "GET" && path === "/api/crypto-check") {
+    const results = {};
+    try {
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode("payvand-check"));
+      results.digest = "OK";
+    } catch (error) {
+      results.digest = error?.name || "ERROR";
+    }
+    try {
+      const hmacKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode("payvand-check"),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode("test"));
+      results.hmac = "OK";
+    } catch (error) {
+      results.hmac = error?.name || "ERROR";
+    }
+    try {
+      const pbkdfKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode("payvand-check"),
+        { name: "PBKDF2" },
+        false,
+        ["deriveBits"]
+      );
+      results.pbkdf2Import = "OK";
+      try {
+        await crypto.subtle.deriveBits(
+          { name: "PBKDF2", salt: new Uint8Array(16), iterations: 2, hash: "SHA-256" },
+          pbkdfKey,
+          256
+        );
+        results.pbkdf2Derive = "OK";
+      } catch (error) {
+        results.pbkdf2Derive = error?.name || "ERROR";
+      }
+    } catch (error) {
+      results.pbkdf2Import = error?.name || "ERROR";
+    }
+    return json({ success: true, checks: results });
+  }
+
   if (method === "GET" && path === "/api/health") {
     return json({
       success: true,
