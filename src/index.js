@@ -248,6 +248,15 @@ async function ensurePlatformTables(env) {
       body TEXT NOT NULL DEFAULT '',
       read_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quizzes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', class_id INTEGER, created_by INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, prompt TEXT NOT NULL, options_json TEXT NOT NULL, correct_index INTEGER NOT NULL
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, answers_json TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
   ]);
   platformSchemaReady = true;
@@ -996,6 +1005,78 @@ async function handleApi(request, env) {
       if(targetId===me.id)return json({success:false,message:"نقش حساب خودت را از این بخش تغییر نده."},400);
       await env.DB.prepare("UPDATE users SET role=? WHERE id=?").bind(role,targetId).run();
       return json({success:true,message:"نقش کاربر به‌روزرسانی شد."});
+    }
+
+
+    if (method === "GET" && path === "/api/platform/quizzes") {
+      const rows=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_at AS createdAt,
+        u.full_name AS teacherName,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
+        (SELECT score*1.0/NULLIF(total,0) FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=? ORDER BY a.id DESC LIMIT 1) AS lastScore
+        FROM school_quizzes q JOIN users u ON u.id=q.created_by
+        WHERE q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?)
+        ORDER BY q.id DESC`).bind(me.id,me.id,me.id).all();
+      return json({success:true,quizzes:rows.results||[]});
+    }
+    if (method === "POST" && path === "/api/platform/quizzes") {
+      if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند آزمون بسازد."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const title=String(b.title||"").trim(),description=String(b.description||"").trim(),classId=b.classId?Number(b.classId):null;
+      const questions=Array.isArray(b.questions)?b.questions:[];
+      if(title.length<2||title.length>120||description.length>1000||questions.length<1||questions.length>50)return json({success:false,message:"عنوان یا تعداد سؤال‌ها معتبر نیست."},400);
+      if(classId){
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
+      }
+      const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by) VALUES(?,?,?,?)").bind(title,description,classId,me.id).run();
+      const statements=[];
+      for(const q of questions){
+        const prompt=String(q.prompt||"").trim(),options=Array.isArray(q.options)?q.options.map(x=>String(x).trim()):[],correct=Number(q.correctIndex);
+        if(prompt.length<2||prompt.length>500||options.length<2||options.length>6||options.some(x=>!x||x.length>180)||!Number.isInteger(correct)||correct<0||correct>=options.length){
+          await env.DB.prepare("DELETE FROM school_quizzes WHERE id=?").bind(saved.meta.last_row_id).run();
+          return json({success:false,message:"یکی از سؤال‌ها یا گزینه‌ها معتبر نیست."},400);
+        }
+        statements.push(env.DB.prepare("INSERT INTO school_quiz_questions(quiz_id,prompt,options_json,correct_index) VALUES(?,?,?,?)").bind(saved.meta.last_row_id,prompt,JSON.stringify(options),correct));
+      }
+      if(statements.length)await env.DB.batch(statements);
+      return json({success:true,id:saved.meta.last_row_id,message:"آزمون ساخته شد."},201);
+    }
+    const quizDetail=path.match(/^\/api\/platform\/quizzes\/(\d+)$/);
+    if(quizDetail&&method==="GET"){
+      const quizId=Number(quizDetail[1]);
+      const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy
+        FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
+      if(!quiz)return json({success:false,message:"آزمون پیدا نشد یا دسترسی نداری."},404);
+      const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
+      return json({success:true,quiz,questions:(qs.results||[]).map(q=>({id:q.id,prompt:q.prompt,options:JSON.parse(q.optionsJson)}))});
+    }
+    if(quizDetail&&method==="POST"){
+      const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
+      if(!qs.results?.length)return json({success:false,message:"سؤال‌های آزمون پیدا نشد."},404);
+      const answers=b.answers&&typeof b.answers==="object"?b.answers:{},clean={};let score=0;
+      for(const q of qs.results){const value=Number(answers[q.id]);if(Number.isInteger(value)){clean[q.id]=value;if(value===q.correctIndex)score++;}}
+      await env.DB.prepare("INSERT INTO school_quiz_attempts(quiz_id,user_id,score,total,answers_json) VALUES(?,?,?,?,?)").bind(quizId,me.id,score,qs.results.length,JSON.stringify(clean)).run();
+      return json({success:true,score,total:qs.results.length,message:"پاسخ‌ها ثبت شد."});
+    }
+    const groupMessages=path.match(/^\/api\/platform\/groups\/(\d+)\/messages$/);
+    if(groupMessages&&(method==="GET"||method==="POST")){
+      const groupId=Number(groupMessages[1]),member=await env.DB.prepare("SELECT 1 AS ok FROM school_group_members WHERE group_id=? AND user_id=?").bind(groupId,me.id).first();
+      if(!member)return json({success:false,message:"ابتدا باید عضو این گروه باشی."},403);
+      if(method==="GET"){
+        const rows=await env.DB.prepare(`SELECT m.id,m.body,m.created_at AS createdAt,u.full_name AS senderName,m.sender_id AS senderId FROM school_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.group_id=? ORDER BY m.id DESC LIMIT 100`).bind(groupId).all();
+        return json({success:true,messages:(rows.results||[]).reverse()});
+      }
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const body=String(b.body||"").trim();if(!body||body.length>4000)return json({success:false,message:"متن پیام معتبر نیست."},400);
+      const saved=await env.DB.prepare("INSERT INTO school_group_messages(group_id,sender_id,body) VALUES(?,?,?)").bind(groupId,me.id,body).run();
+      return json({success:true,id:saved.meta.last_row_id,message:"پیام گروه ارسال شد."},201);
+    }
+    const groupJoin=path.match(/^\/api\/platform\/groups\/(\d+)\/join$/);
+    if(groupJoin&&method==="POST"){
+      const groupId=Number(groupJoin[1]),exists=await env.DB.prepare("SELECT id FROM school_groups WHERE id=?").bind(groupId).first();
+      if(!exists)return json({success:false,message:"گروه پیدا نشد."},404);
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(groupId,me.id).run();
+      return json({success:true,message:"عضویت در گروه انجام شد."});
     }
 
     if (method === "GET" && path === "/api/platform/groups") {
