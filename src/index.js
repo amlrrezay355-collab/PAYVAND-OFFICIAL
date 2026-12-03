@@ -1068,6 +1068,8 @@ async function handleApi(request, env) {
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const targetId=Number(roleAction[1]),role=String(b.role||"");
       if(!["student","teacher","admin"].includes(role))return json({success:false,message:"نقش انتخاب‌شده معتبر نیست."},400);
+      const assignedRep=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=? LIMIT 1").bind(targetId).first();
+      if(assignedRep)return json({success:false,message:"ابتدا نمایندگی این کاربر را از بخش کلاس‌ها بردار."},409);
       if(role==="admin"&&String(me.role).toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند مدیر تعیین کند."},403);
       if(targetId===me.id)return json({success:false,message:"نقش حساب خودت را از این بخش تغییر نده."},400);
       await env.DB.prepare("UPDATE users SET role=? WHERE id=?").bind(role,targetId).run();
