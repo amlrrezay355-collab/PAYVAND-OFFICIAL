@@ -133,6 +133,6 @@ async function mount(user){
 }
 const oldShow=window.showDashboard;
 if(typeof oldShow==="function"){window.showDashboard=function(user){oldShow(user);mount(user)}}
-if($p("dashboard")?.style.display==="block"&&!$p("portalLayout")){mount({fullName:$p("topUser").textContent,role:"student"})}
+if($p("dashboard")?.style.display==="block"&&!$p("portalLayout")){fetch("/api/me",{credentials:"same-origin"}).then(r=>r.json()).then(d=>{if(d.user)mount(d.user)}).catch(()=>{})}
 window.payvandPortal={go,mount};
 })();
