@@ -5,7 +5,7 @@ let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,active
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","⌂","خانه"],["messages","✉","پیام‌رسان"],["classes","▦","کلاس‌های من"],["groups","◉","گروه‌ها"],
- ["announcements","▤","اطلاعیه‌ها"],["assignments","✓","تکالیف"],["dailyTasks","☀","تکلیف روزانه"],["quizzes","✎","آزمون‌ها"],["timetable","▦","برنامه هفتگی"],["library","▣","کتابخانه"],["admin","⚙","مدیریت"]
+ ["announcements","▤","اطلاعیه‌ها"],["assignments","✓","تکالیف"],["dailyTasks","☀","تکلیف روزانه"],["quizzes","✎","آزمون‌ها"],["timetable","▦","برنامه هفتگی"],["library","▣","کتابخانه"],["creator","✦","پنل سازنده"],["admin","⚙","مدیریت"]
 ];
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const manager=()=>["admin","creator"].includes(String(portalUser?.role||"").toLowerCase());
@@ -48,6 +48,7 @@ function drawNav(){
  const navEl=$p("portalNav");navEl.innerHTML='<div class="portal-nav-title">فضای آموزشی پیوند</div>';
  nav.forEach(([key,icon,title])=>{
   if(key==="admin"&&!manager())return;
+  if(key==="creator"&&String(portalUser?.role||"").toLowerCase()!=="creator")return;
   const b=document.createElement("button");b.className="portal-nav-btn"+(portalPage===key?" active":"");b.type="button";
   b.innerHTML='<span class="portal-nav-icon">'+icon+'</span><span>'+title+'</span>';
   b.addEventListener("click",()=>go(key));navEl.append(b);
@@ -133,6 +134,14 @@ async function render(key){
    ].map(g=>'<article class="portal-grade-card"><h3>پایه '+g[0]+'</h3><p>فهرست کتاب‌های درسی، نسخه PDF و نسخه‌های به‌روز این پایه.</p><a href="https://chap.sch.ir/" target="_blank" rel="noopener noreferrer">مشاهده کتاب‌های '+g[1]+' ↗</a></article>').join("")+'</div><small class="portal-muted">منبع رسمی: پایگاه کتاب‌های درسی سازمان پژوهش و برنامه‌ریزی آموزشی</small></div>';
    if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","مثلاً پایه هفتم / ریاضی")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
    const items=d.items||[];content+='<h3>سایر منابع آموزشی</h3><div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("هنوز منبع دیگری اضافه نشده است."))+'</div>';
+  }else if(key==="creator"){
+   if(String(portalUser?.role||"").toLowerCase()!=="creator"){await go("home");return}
+   const pair=await Promise.all([request("overview"),request("users")]);
+   const stats=pair[0].stats||{},users=pair[1].users||[];
+   title="پنل اختصاصی سازنده";desc="مرکز کنترل و مدیریت کل پیام‌رسان پیوند";
+   content='<div class="portal-card"><h3>خوش آمدی، سازنده پیوند</h3><p>از این بخش می‌توانی کاربران و مدیران را مدیریت کنی، اطلاعیه سراسری منتشر کنی و بخش‌های آموزشی را کنترل کنی.</p><div class="portal-actions"><button class="btn primary" data-go="admin">مدیریت کاربران و مدیران</button><button class="btn secondary" data-go="announcements">انتشار اطلاعیه سراسری</button><button class="btn secondary" data-go="classes">مدیریت کلاس‌ها</button></div></div>';
+   content+='<div class="portal-grid">'+[["حساب‌های قابل‌نمایش",users.length],["کلاس‌ها",stats.classes||0],["تکالیف",stats.assignments||0],["اطلاعیه‌ها",stats.announcements||0],["منابع کتابخانه",stats.library||0]].map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>';
+   content+='<div class="portal-card"><h3>اختیارات سازنده</h3><ul><li>تعیین یا تغییر مدیران</li><li>انتشار اطلاعیه برای همه کاربران</li><li>مدیریت کلاس‌ها و نمایندگان</li><li>مدیریت گروه‌ها و محتوای آموزشی</li><li>دسترسی مدیریتی به بخش‌های اصلی پیوند</li></ul><p class="portal-muted">برای حفظ مالکیت، نقش حساب سازنده از فهرست کاربران قابل تغییر نیست.</p></div>';
   }else if(key==="admin"){
    if(!manager()){await go("home");return}
    const d=await request("users");title="مدیریت کاربران";desc="مدیریت نقش‌ها و دسترسی‌ها";
@@ -166,6 +175,7 @@ function bindActions(){
  if(b.dataset.dailySubmit){await request("daily-tasks/"+b.dataset.dailySubmit+"/submissions","POST",{content:$p("dailyAnswer-"+b.dataset.dailySubmit).value});alert("پاسخ ثبت شد.");go("dailyTasks")}
  if(b.id==="createClassBtn"){const d=await request("classes","POST",{name:$p("className").value,subject:$p("classSubject").value,description:$p("classDescription").value});alert("کلاس ساخته شد. کد عضویت: "+d.class.joinCode);go("classes")}
  if(b.id==="joinClassBtn"){await request("classes/join","POST",{code:$p("joinClassCode").value});alert("به کلاس پیوستی.");go("classes")}
+ if(b.dataset.go){go(b.dataset.go)}
  if(b.id==="createGroupBtn"){await request("groups","POST",{title:$p("groupTitle").value,description:$p("groupDescription").value});go("groups")}
  if(b.id==="joinGroupBtn"){await request("groups/"+$p("joinGroupId").value+"/join","POST",{});alert("عضویت در گروه انجام شد.");go("groups")}
  if(b.dataset.readAnnouncement){await request("announcements/"+b.dataset.readAnnouncement+"/read","POST",{});go("announcements")}
@@ -183,15 +193,22 @@ function bindActions(){
  });
 }
 async function mount(user){
- portalUser=user;shell();drawNav();bindActions();go("home");
- if(user&&user.role==="student"){
+ // Refresh the role from the authenticated server session before building the interface.
+ try{
+  const response=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
+  const data=await response.json();
+  if(data.success&&data.user)user=data.user;
+ }catch(_){}
+ if(user&&String(user.role||"").toLowerCase()==="student"){
   try{
    await request("claim-creator","POST",{});
    const response=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
    const data=await response.json();
-   if(data.user){portalUser=data.user;drawNav();await go("home");}
+   if(data.success&&data.user)user=data.user;
   }catch(_){}
  }
+ portalUser=user;shell();drawNav();bindActions();
+ await go(String(user?.role||"").toLowerCase()==="creator"?"creator":"home");
 }
 const oldShow=window.showDashboard;
 if(typeof oldShow==="function"){window.showDashboard=function(user){oldShow(user);mount(user)}}
