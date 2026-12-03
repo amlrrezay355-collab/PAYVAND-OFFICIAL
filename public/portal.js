@@ -114,8 +114,16 @@ function bindActions(){
  }catch(err){alert(err.message)}
  });
 }
-function mount(user){
+async function mount(user){
  portalUser=user;shell();drawNav();bindActions();go("home");
+ if(user&&user.role==="student"){
+  try{
+   await request("claim-creator","POST",{});
+   const response=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
+   const data=await response.json();
+   if(data.user){portalUser=data.user;drawNav();await go("home");}
+  }catch(_){}
+ }
 }
 const oldShow=window.showDashboard;
 if(typeof oldShow==="function"){window.showDashboard=function(user){oldShow(user);mount(user)}}
