@@ -646,7 +646,7 @@ function openContacts(focusAdd=false){
 }
 function focusAddContact(){$("contactIdInput").focus();$("contactIdInput").scrollIntoView({block:"nearest",behavior:"smooth"})}
 function openAppearance(){document.body.classList.toggle("light-mode");const light=document.body.classList.contains("light-mode");try{localStorage.setItem("payvand-theme",light?"light":"dark")}catch{}alert(light?"پوسته روشن فعال شد.":"پوسته تیره فعال شد.");}
-try{if(localStorage.getItem("payvand-theme")==="light")document.body.classList.add("light-mode")}catch{}
+try{if(localStorage.getItem("payvand-theme")!=="dark")document.body.classList.add("light-mode")}catch{}
 function showHelp(){alert("راهنمای پیوند: برای گفت‌وگو، نام کاربری را جست‌وجو کن؛ برای افزودن مخاطب، روی علامت + کنار فهرست مخاطبان بزن. برای مشکل فنی، متن خطا را نگه دار و به پشتیبانی ارائه کن.");}
 function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. بخش‌های فعال شامل حساب کاربری، پیام‌رسان، کلاس‌ها، گروه‌ها، تکالیف، آزمون‌ها، برنامه هفتگی و کتابخانه است.");
 }
@@ -736,6 +736,6 @@ async function removeContact(id){
 
 restoreSession();
 </script>
-  <script src="/portal.js?v=3"></script>
+  <script src="/portal.js?v=4"></script>
 </body>
 </html>
