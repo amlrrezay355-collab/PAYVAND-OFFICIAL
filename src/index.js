@@ -15,8 +15,6 @@ const json = (data, status = 200, extraHeaders = {}) =>
 async function hashPassword(password, saltHex = null) {
   let stage = "PASSWORD_SALT";
   try {
-    const encoder = new TextEncoder();
-
     const salt = saltHex
       ? Uint8Array.from(
           saltHex.match(/.{2}/g),
@@ -24,29 +22,24 @@ async function hashPassword(password, saltHex = null) {
         )
       : crypto.getRandomValues(new Uint8Array(16));
 
-    stage = "PASSWORD_IMPORT_KEY";
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(password),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-
-    stage = "PASSWORD_DERIVE_BITS";
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
+    stage = "PASSWORD_PBKDF2";
+    const { pbkdf2 } = await import("node:crypto");
+    const bits = await new Promise((resolve, reject) => {
+      pbkdf2(
+        password,
         salt,
-        iterations: 310000,
-        hash: "SHA-256"
-      },
-      key,
-      256
-    );
+        310000,
+        32,
+        "sha256",
+        (error, derivedKey) => {
+          if (error) reject(error);
+          else resolve(derivedKey);
+        }
+      );
+    });
 
     stage = "PASSWORD_FORMAT";
-    const hash = Array.from(new Uint8Array(bits))
+    const hash = Array.from(bits)
       .map(x => x.toString(16).padStart(2, "0"))
       .join("");
 
@@ -61,7 +54,6 @@ async function hashPassword(password, saltHex = null) {
     throw wrapped;
   }
 }
-
 async function sha256(value) {
   const data = await crypto.subtle.digest(
     "SHA-256",
