@@ -272,10 +272,10 @@ async function ensurePlatformTables(env) {
     platformSchemaReady = true;
 }
 
-const isPlatformManager = user => ["admin","creator","vip"].includes(String(user?.role || "").toLowerCase());
+const isPlatformManager = user => ["admin","creator"].includes(String(user?.role || "").toLowerCase());
 const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
 const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
-const iranDayKey=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const iranDayKey=()=>{const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;};
 
 async function handleApi(request, env) {
   const url = new URL(request.url);
@@ -1153,9 +1153,26 @@ async function handleApi(request, env) {
 
     if (method === "GET" && path === "/api/platform/groups") {
       let group=await env.DB.prepare("SELECT id FROM school_groups WHERE title='کلاس 8/2' ORDER BY id LIMIT 1").first();
-      if(!group){const owner=await env.DB.prepare("SELECT id FROM users WHERE role='creator' ORDER BY id LIMIT 1").first();const ins=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind("کلاس 8/2","گروه گفت‌وگو و هماهنگی کلاس هشتم / ۲",owner?.id||me.id).run();group={id:ins.meta.last_row_id};if(Number(owner?.id||me.id)===me.id)await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.id,me.id).run();}
+      if(!group){const owner=await env.DB.prepare("SELECT id FROM users WHERE role='creator' ORDER BY id LIMIT 1").first();const ownerId=Number(owner?.id||me.id);const ins=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind("کلاس 8/2","گروه گفت‌وگو و هماهنگی کلاس هشتم / ۲",ownerId).run();group={id:ins.meta.last_row_id};await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.id,ownerId).run();}
       const rows=await env.DB.prepare("SELECT g.id,g.title,g.description,u.full_name AS ownerName,(SELECT COUNT(*) FROM school_group_members gm WHERE gm.group_id=g.id) AS memberCount,EXISTS(SELECT 1 FROM school_group_members m WHERE m.group_id=g.id AND m.user_id=?) AS isMember FROM school_groups g JOIN users u ON u.id=g.created_by ORDER BY CASE WHEN g.title='کلاس 8/2' THEN 0 ELSE 1 END,g.id DESC").bind(me.id).all();
       return json({success:true,groups:rows.results||[]});
+    }
+
+
+    const groupMembersRoute=path.match(/^\/api\/platform\/groups\/(\d+)\/members$/);
+    if(groupMembersRoute&&method==="GET"){
+      const gid=Number(groupMembersRoute[1]),member=await env.DB.prepare("SELECT 1 FROM school_group_members WHERE group_id=? AND user_id=?").bind(gid,me.id).first();
+      if(!member)return json({success:false,message:"ابتدا عضو گروه شو."},403);
+      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,u.role FROM school_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY u.full_name").bind(gid).all();
+      return json({success:true,members:rows.results||[]});
+    }
+    const groupLeaveRoute=path.match(/^\/api\/platform\/groups\/(\d+)\/leave$/);
+    if(groupLeaveRoute&&method==="POST"){
+      const gid=Number(groupLeaveRoute[1]),g=await env.DB.prepare("SELECT created_by FROM school_groups WHERE id=?").bind(gid).first();
+      if(!g)return json({success:false,message:"گروه پیدا نشد."},404);
+      if(Number(g.created_by)===Number(me.id))return json({success:false,message:"سازنده گروه نمی‌تواند از گروه خارج شود."},400);
+      await env.DB.prepare("DELETE FROM school_group_members WHERE group_id=? AND user_id=?").bind(gid,me.id).run();
+      return json({success:true,message:"از گروه خارج شدی."});
     }
 
     if (method === "POST" && path === "/api/platform/groups") {
