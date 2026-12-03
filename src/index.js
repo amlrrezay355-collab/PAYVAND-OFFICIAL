@@ -730,16 +730,16 @@ async function handleApi(request, env) {
       SELECT c.rowid AS id, c.type, c.title, c.created_at AS createdAt,
         (SELECT u.full_name FROM conversation_members cm
           JOIN users u ON u.id = cm.user_id
-          WHERE cm.conversation_id=c.id AND cm.user_id<>? LIMIT 1) AS otherName,
+          WHERE cm.conversation_id=c.rowid AND cm.user_id<>? LIMIT 1) AS otherName,
         (SELECT u.username FROM conversation_members cm
           JOIN users u ON u.id = cm.user_id
-          WHERE cm.conversation_id=c.id AND cm.user_id<>? LIMIT 1) AS otherUsername,
-        (SELECT m.body FROM chat_messages m WHERE m.conversation_id=c.id
+          WHERE cm.conversation_id=c.rowid AND cm.user_id<>? LIMIT 1) AS otherUsername,
+        (SELECT m.body FROM chat_messages m WHERE m.conversation_id=c.rowid
           ORDER BY m.id DESC LIMIT 1) AS lastMessage,
-        (SELECT m.created_at FROM chat_messages m WHERE m.conversation_id=c.id
+        (SELECT m.created_at FROM chat_messages m WHERE m.conversation_id=c.rowid
           ORDER BY m.id DESC LIMIT 1) AS lastAt
       FROM conversations c
-      JOIN conversation_members mine ON mine.conversation_id=c.id
+      JOIN conversation_members mine ON mine.conversation_id=c.rowid
       WHERE mine.user_id=?
       ORDER BY COALESCE(lastAt,c.created_at) DESC LIMIT 100
     `).bind(me.id,me.id,me.id).all();
