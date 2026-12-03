@@ -22,8 +22,15 @@ async function hashPassword(password, saltHex = null) {
         )
       : crypto.getRandomValues(new Uint8Array(16));
 
-    stage = "PASSWORD_PBKDF2";
-    const { pbkdf2 } = await import("node:crypto");
+    stage = "PASSWORD_PBKDF2_IMPORT";
+    const cryptoModule = await import("node:crypto");
+    const pbkdf2 = cryptoModule.pbkdf2;
+
+    if (typeof pbkdf2 !== "function") {
+      throw new Error("PBKDF2_FUNCTION_UNAVAILABLE");
+    }
+
+    stage = "PASSWORD_PBKDF2_EXECUTION";
     const bits = await new Promise((resolve, reject) => {
       pbkdf2(
         password,
