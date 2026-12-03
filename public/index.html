@@ -159,6 +159,15 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
 .saved-contact button{border:0;border-radius:9px;padding:8px;background:#1b3a5b;color:#eaf5ff;cursor:pointer;font-size:11px}
 @media(max-width:600px){.dash-head{padding:12px}.dash-actions{gap:7px}.dash-actions #topUser{font-size:10px!important;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu-trigger{width:36px;height:36px}.more-menu{left:0;right:auto}.profile-panel{padding:16px}.profile-hero{gap:12px}}
 
+body.light-mode{--bg:#edf3fa;--panel:#fff;--panel2:#f4f7fb;--text:#17263d;--muted:#60738d;--line:#d5dfeb}
+body.light-mode .dash-head,body.light-mode .chat-sidebar,body.light-mode .chat-main,body.light-mode .profile-panel{background:#fff;color:#17263d}
+body.light-mode .search-wrap input,body.light-mode .message-compose textarea,body.light-mode .profile-form input,body.light-mode .profile-form textarea,body.light-mode .add-contact-form input{background:#f4f7fb;color:#17263d;border-color:#ccd8e6}
+body.light-mode .menu-trigger,body.light-mode .more-menu{background:#fff;color:#17263d;border-color:#d5dfeb}
+body.light-mode .more-menu button{color:#17263d}
+body.light-mode .more-menu button:hover,body.light-mode .conversation-item:hover,body.light-mode .sidebar-contact:hover{background:#edf3fa}
+body.light-mode .chat-bubble{background:#e8eef7;color:#17263d}
+body.light-mode .chat-bubble.mine{background:#d6f2ef;color:#173b42}
+body.light-mode .saved-contact{border-color:#d5dfeb}
 .contacts-side-heading{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px;border-top:1px solid var(--line);font-size:13px}
 .add-contact-plus{width:34px;height:34px;border:1px solid #347b91;border-radius:11px;background:linear-gradient(135deg,#17617a,#168b91);color:#fff;font-size:25px;line-height:1;cursor:pointer;box-shadow:0 5px 16px #071a2c88}
 .add-contact-plus:hover{filter:brightness(1.18);transform:translateY(-1px)}
@@ -235,7 +244,6 @@ h1 span{background:linear-gradient(90deg,#37a4ff,#35e1cb);-webkit-background-cli
   <div class="menu-anchor"><button class="menu-trigger" id="menuTrigger" aria-label="منوی بیشتر" onclick="toggleMoreMenu()">⋮</button>
    <div class="more-menu" id="moreMenu">
     <button onclick="openProfile();closeMoreMenu()">👤 <span>پروفایل من</span></button>
-    <button onclick="openSavedMessages();closeMoreMenu()">🔖 <span>پیام‌های ذخیره‌شده</span></button>
     <button onclick="openAppearance();closeMoreMenu()">🎨 <span>نمایش و ظاهر</span></button>
     <button onclick="showHelp();closeMoreMenu()">❔ <span>راهنما و پشتیبانی</span></button>
     <button onclick="showAbout();closeMoreMenu()">ℹ️ <span>درباره پیوند</span></button>
@@ -608,8 +616,8 @@ function openContacts(focusAdd=false){
  loadContacts();if(focusAdd)setTimeout(focusAddContact,80);
 }
 function focusAddContact(){$("contactIdInput").focus();$("contactIdInput").scrollIntoView({block:"nearest",behavior:"smooth"})}
-function openSavedMessages(){alert("بخش پیام‌های ذخیره‌شده در مرحله بعد، همراه با قابلیت سنجاق و نشان‌گذاری پیام‌ها ساخته می‌شود.");}
-function openAppearance(){alert("تنظیمات ظاهر در نسخه فعلی هنوز فعال نشده است؛ فعلاً پوسته تیره پیوند فعال است.");}
+function openAppearance(){document.body.classList.toggle("light-mode");const light=document.body.classList.contains("light-mode");try{localStorage.setItem("payvand-theme",light?"light":"dark")}catch{}alert(light?"پوسته روشن فعال شد.":"پوسته تیره فعال شد.");}
+try{if(localStorage.getItem("payvand-theme")==="light")document.body.classList.add("light-mode")}catch{}
 function showHelp(){alert("راهنمای پیوند: برای گفت‌وگو، نام کاربری را جست‌وجو کن؛ برای افزودن مخاطب، روی علامت + کنار فهرست مخاطبان بزن. برای مشکل فنی، متن خطا را نگه دار و به پشتیبانی ارائه کن.");}
 function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. نسخه فعلی شامل حساب کاربری، پروفایل، مخاطبان و گفت‌وگوی خصوصی متنی است.");
 }
