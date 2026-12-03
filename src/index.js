@@ -33,7 +33,7 @@ async function hashPassword(password, saltHex = null) {
 
     stage = "PASSWORD_PBKDF2_DERIVE";
     const derived = await crypto.subtle.deriveBits(
-      { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+      { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
       key,
       256
     );
@@ -137,7 +137,7 @@ async function handleApi(request, env) {
       results.pbkdf2Import = "OK";
       try {
         await crypto.subtle.deriveBits(
-          { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
+          { name: "PBKDF2", salt: new Uint8Array(16), iterations: 100000, hash: "SHA-256" },
           key,
           256
         );
@@ -157,7 +157,7 @@ async function handleApi(request, env) {
         ["deriveKey"]
       );
       const derived = await crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
+        { name: "PBKDF2", salt: new Uint8Array(16), iterations: 100000, hash: "SHA-256" },
         key,
         { name: "HMAC", hash: "SHA-256", length: 256 },
         true,
