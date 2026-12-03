@@ -119,7 +119,7 @@ async function handleApi(request, env) {
       results.hmac = error?.name || "ERROR";
     }
     try {
-      const pbkdfKey = await crypto.subtle.importKey(
+      const key = await crypto.subtle.importKey(
         "raw",
         new TextEncoder().encode("payvand-check"),
         { name: "PBKDF2" },
@@ -130,38 +130,35 @@ async function handleApi(request, env) {
       try {
         await crypto.subtle.deriveBits(
           { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
-          pbkdfKey,
+          key,
           256
         );
-        results.pbkdf2Derive = "OK";
+        results.pbkdf2DeriveBits310k = "OK";
       } catch (error) {
-        results.pbkdf2Derive = error?.name || "ERROR";
+        results.pbkdf2DeriveBits310k = error?.name || "ERROR";
       }
     } catch (error) {
       results.pbkdf2Import = error?.name || "ERROR";
     }
     try {
-      const keyForDeriveKey = await crypto.subtle.importKey(
+      const key = await crypto.subtle.importKey(
         "raw",
         new TextEncoder().encode("payvand-check"),
         { name: "PBKDF2" },
         false,
         ["deriveKey"]
       );
-      const derivedKey = await crypto.subtle.deriveKey(
+      const derived = await crypto.subtle.deriveKey(
         { name: "PBKDF2", salt: new Uint8Array(16), iterations: 310000, hash: "SHA-256" },
-        keyForDeriveKey,
+        key,
         { name: "HMAC", hash: "SHA-256", length: 256 },
         true,
         ["sign"]
       );
-      await crypto.subtle.exportKey("raw", derivedKey);
-      results.pbkdf2DeriveKey = "OK";
-      } catch (error) {
-        results.pbkdf2Derive = error?.name || "ERROR";
-      }
+      await crypto.subtle.exportKey("raw", derived);
+      results.pbkdf2DeriveKey310k = "OK";
     } catch (error) {
-      results.pbkdf2Import = error?.name || "ERROR";
+      results.pbkdf2DeriveKey310k = error?.name || "ERROR";
     }
     return json({ success: true, checks: results });
   }
