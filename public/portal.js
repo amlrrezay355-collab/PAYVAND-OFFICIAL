@@ -61,8 +61,8 @@ async function render(key){
    content+='<div class="portal-list">'+(portalClasses.length?portalClasses.map(c=>'<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(teacher()?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+'</article>').join(""):empty("هنوز عضو کلاسی نیستی."))+'</div>';
   }else if(key==="groups"){
    const d=await request("groups");title="گروه‌ها";desc="گروه‌های گفت‌وگو و همکاری";
-   content='<div class="portal-form">'+field("نام گروه","groupTitle","مثلاً کلاس هشتم")+textArea("توضیحات","groupDescription")+'<div class="wide">'+button("ساخت گروه","createGroupBtn")+'</div></div><div class="portal-list">';
-   const items=d.groups||[];content+=items.length?items.map(g=>'<article class="portal-card"><h3>'+esc(g.title)+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><button class="btn secondary" data-group="'+g.id+'">باز کردن گفت‌وگو</button></article>').join(""):empty("گروهی نداری؛ می‌توانی اولین گروهت را بسازی.");content+='</div>';
+   content='<div class="portal-card"><div class="portal-inline"><input id="joinGroupId" inputmode="numeric" placeholder="شناسه گروه"><button class="btn secondary" id="joinGroupBtn">عضویت در گروه</button></div></div><div class="portal-form">'+field("نام گروه","groupTitle","مثلاً کلاس هشتم")+textArea("توضیحات","groupDescription")+'<div class="wide">'+button("ساخت گروه","createGroupBtn")+'</div></div><div class="portal-list">';
+   const items=d.groups||[];content+=items.length?items.map(g=>'<article class="portal-card"><h3>'+esc(g.title)+' · #'+g.id+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><button class="btn secondary" data-group="'+g.id+'">باز کردن گفت‌وگو</button></article>').join(""):empty("گروهی نداری؛ می‌توانی اولین گروهت را بسازی.");content+='</div>';
   }else if(key==="announcements"){
    const d=await request("announcements");title="اطلاعیه‌ها";desc="خبرها و اطلاع‌رسانی‌های مدرسه";
    if(teacher())content+='<div class="portal-form">'+field("عنوان اطلاعیه","annTitle","عنوان")+textArea("متن اطلاعیه","annBody","متن کامل")+'<div class="wide">'+button("انتشار اطلاعیه","publishAnnBtn")+'</div></div>';
@@ -93,6 +93,11 @@ async function render(key){
   page(title,desc,content);
  }catch(err){page("خطا در بارگذاری","ارتباط با سرور برقرار نشد",empty(err.message));}
 }
+async function showGroupChat(gid){
+ const d=await request("groups/"+gid+"/messages");
+ const area=page("گفت‌وگوی گروه","پیام‌های اعضای گروه",'<div id="groupMessages" class="portal-message-list">'+d.messages.map(m=>'<div class="portal-message">'+esc(m.body)+'<small>'+esc(m.senderName)+' · '+esc(m.createdAt)+'</small></div>').join("")+'</div><div class="portal-inline"><input id="groupMessageInput" placeholder="پیام گروه..."><button class="btn primary" data-send-group="'+gid+'">ارسال</button></div>');
+ const box=area.querySelector("#groupMessages");if(box)box.scrollTop=box.scrollHeight;
+}
 function bindActions(){
  const w=$p("portalWorkspace");
  w.addEventListener("click",async ev=>{
@@ -101,6 +106,7 @@ function bindActions(){
  if(b.id==="createClassBtn"){const d=await request("classes","POST",{name:$p("className").value,subject:$p("classSubject").value,description:$p("classDescription").value});alert("کلاس ساخته شد. کد عضویت: "+d.class.joinCode);go("classes")}
  if(b.id==="joinClassBtn"){await request("classes/join","POST",{code:$p("joinClassCode").value});alert("به کلاس پیوستی.");go("classes")}
  if(b.id==="createGroupBtn"){await request("groups","POST",{title:$p("groupTitle").value,description:$p("groupDescription").value});go("groups")}
+ if(b.id==="joinGroupBtn"){await request("groups/"+$p("joinGroupId").value+"/join","POST",{});alert("عضویت در گروه انجام شد.");go("groups")}
  if(b.id==="publishAnnBtn"){await request("announcements","POST",{title:$p("annTitle").value,body:$p("annBody").value});alert("اطلاعیه منتشر شد.");go("announcements")}
  if(b.id==="createAssignmentBtn"){await request("assignments","POST",{classId:$p("assignmentClass").value,title:$p("assignmentTitle").value,description:$p("assignmentDescription").value,dueAt:$p("assignmentDue").value});alert("تکلیف ثبت شد.");go("assignments")}
  if(b.id==="createQuizBtn"){const opts=$p("quizOptions").value.split("|").map(x=>x.trim()).filter(Boolean);const correct=Number($p("quizCorrect").value)-1;await request("quizzes","POST",{title:$p("quizTitle").value,description:$p("quizDescription").value,questions:[{prompt:$p("quizQuestion").value,options:opts,correctIndex:correct}]});alert("آزمون ساخته شد.");go("quizzes")}
@@ -108,8 +114,8 @@ function bindActions(){
  if(b.id==="addLibraryBtn"){await request("library","POST",{title:$p("libTitle").value,category:$p("libCategory").value,description:$p("libDescription").value,url:$p("libUrl").value});alert("منبع اضافه شد.");go("library")}
  if(b.dataset.submitAssignment){await request("submissions","POST",{assignmentId:b.dataset.submitAssignment,content:$p("submission-"+b.dataset.submitAssignment).value});alert("پاسخ ذخیره شد.");}
  if(b.dataset.quiz){const d=await request("quizzes/"+b.dataset.quiz);activeQuizId=b.dataset.quiz;const area=page(d.quiz.title,d.quiz.description,'<form id="quizAttemptForm">'+d.questions.map((q,i)=>'<div class="portal-question"><b>'+ (i+1)+'. '+esc(q.prompt)+'</b>'+q.options.map((o,j)=>'<label class="portal-option"><input type="radio" name="q'+q.id+'" value="'+j+'" required>'+esc(o)+'</label>').join("")+'</div>').join("")+'<button class="btn primary" type="submit">ثبت پاسخ‌ها</button></form>');area.querySelector("#quizAttemptForm").addEventListener("submit",async e=>{e.preventDefault();const answers={};d.questions.forEach(q=>{const selected=area.querySelector('input[name="q'+q.id+'"]:checked');if(selected)answers[q.id]=Number(selected.value)});const result=await request("quizzes/"+activeQuizId,"POST",{answers});alert("نتیجه: "+result.score+" از "+result.total);go("quizzes")});}
- if(b.dataset.group){const gid=b.dataset.group;const d=await request("groups/"+gid+"/messages");const area=page("گفت‌وگوی گروه","پیام‌های اعضای گروه",'<div id="groupMessages" class="portal-message-list">'+d.messages.map(m=>'<div class="portal-message">'+esc(m.body)+'<small>'+esc(m.senderName)+' · '+esc(m.createdAt)+'</small></div>').join("")+'</div><div class="portal-inline"><input id="groupMessageInput" placeholder="پیام گروه..."><button class="btn primary" id="sendGroupMessageBtn" data-send-group="'+gid+'">ارسال</button></div>');}
- if(b.dataset.sendGroup){await request("groups/"+b.dataset.sendGroup+"/messages","POST",{body:$p("groupMessageInput").value});go("groups")}
+ if(b.dataset.group){await showGroupChat(b.dataset.group)}
+ if(b.dataset.sendGroup){await request("groups/"+b.dataset.sendGroup+"/messages","POST",{body:$p("groupMessageInput").value});await showGroupChat(b.dataset.sendGroup)}
  if(b.dataset.roleUser){await request("users/"+b.dataset.roleUser+"/role","PUT",{role:$p("role-"+b.dataset.roleUser).value});alert("نقش ذخیره شد.");go("admin")}
  }catch(err){alert(err.message)}
  });
