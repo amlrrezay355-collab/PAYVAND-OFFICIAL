@@ -135,6 +135,25 @@ async function ensureChatTables(env) {
   chatSchemaReady = true;
 }
 
+
+let profileSchemaReady = false;
+async function ensureProfileTables(env) {
+  if (profileSchemaReady) return;
+  const columns = await env.DB.prepare("PRAGMA table_info(users)").all();
+  const names = new Set((columns.results || []).map(x => x.name));
+  if (!names.has("bio")) await env.DB.prepare("ALTER TABLE users ADD COLUMN bio TEXT").run();
+  if (!names.has("avatar_data")) await env.DB.prepare("ALTER TABLE users ADD COLUMN avatar_data TEXT").run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS user_contacts (
+    owner_id INTEGER NOT NULL,
+    contact_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(owner_id, contact_id),
+    CHECK(owner_id <> contact_id)
+  )`).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_user_contacts_owner ON user_contacts(owner_id, contact_id)").run();
+  profileSchemaReady = true;
+}
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -482,6 +501,92 @@ async function handleApi(request, env) {
     });
   }
 
+
+
+  // PROFILE: read own profile
+  if (method === "GET" && path === "/api/profile") {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureProfileTables(env);
+    const profile = await env.DB.prepare(`
+      SELECT id,full_name AS fullName,username,role,bio,avatar_data AS avatarData,created_at AS createdAt
+      FROM users WHERE id=? AND is_active=1
+    `).bind(me.id).first();
+    return json({success:true,profile});
+  }
+
+  // PROFILE: update own profile
+  if (method === "PUT" && path === "/api/profile") {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureProfileTables(env);
+    let body;
+    try { body=await request.json(); } catch { return json({success:false,message:"اطلاعات ارسالی معتبر نیست."},400); }
+    const fullName=String(body.fullName || "").trim();
+    const username=String(body.username || "").trim().toLowerCase();
+    const bio=String(body.bio || "").trim();
+    const avatarData=body.avatarData == null ? null : String(body.avatarData);
+    if(fullName.length<2 || fullName.length>80) return json({success:false,message:"نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد."},400);
+    if(!/^[a-z0-9_]{3,24}$/.test(username)) return json({success:false,message:"نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط باشد."},400);
+    if(bio.length>160) return json({success:false,message:"بیوگرافی حداکثر ۱۶۰ نویسه باشد."},400);
+    if(avatarData && (!/^data:image\/(jpeg|png|webp);base64,/.test(avatarData) || avatarData.length>420000))
+      return json({success:false,message:"عکس معتبر نیست یا حجم آن زیاد است. یک عکس کوچک‌تر انتخاب کن."},400);
+    try {
+      await env.DB.prepare(`
+        UPDATE users SET full_name=?,username=?,bio=?,avatar_data=?
+        WHERE id=?
+      `).bind(fullName,username,bio,avatarData,me.id).run();
+    } catch(error) {
+      const msg=String(error?.message||"").toLowerCase();
+      if(msg.includes("unique")) return json({success:false,message:"این نام کاربری قبلاً انتخاب شده است."},409);
+      throw error;
+    }
+    const profile=await env.DB.prepare(`
+      SELECT id,full_name AS fullName,username,role,bio,avatar_data AS avatarData,created_at AS createdAt
+      FROM users WHERE id=?
+    `).bind(me.id).first();
+    return json({success:true,message:"پروفایل ذخیره شد.",profile});
+  }
+
+  // CONTACTS: list saved contacts
+  if (method === "GET" && path === "/api/contacts") {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureProfileTables(env);
+    const rows=await env.DB.prepare(`
+      SELECT u.id,u.full_name AS fullName,u.username,u.bio,u.avatar_data AS avatarData
+      FROM user_contacts c JOIN users u ON u.id=c.contact_id
+      WHERE c.owner_id=? AND u.is_active=1 ORDER BY u.full_name
+    `).bind(me.id).all();
+    return json({success:true,contacts:rows.results||[]});
+  }
+
+  // CONTACTS: add by stable numeric user ID
+  if (method === "POST" && path === "/api/contacts") {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureProfileTables(env);
+    let body;
+    try { body=await request.json(); } catch { return json({success:false,message:"درخواست نامعتبر است."},400); }
+    const contactId=Number(body.userId);
+    if(!Number.isSafeInteger(contactId)||contactId<1) return json({success:false,message:"شناسه عددی معتبر وارد کن."},400);
+    if(contactId===me.id) return json({success:false,message:"نمی‌توانی خودت را به مخاطبان اضافه کنی."},400);
+    const target=await env.DB.prepare("SELECT id,full_name AS fullName,username FROM users WHERE id=? AND is_active=1").bind(contactId).first();
+    if(!target) return json({success:false,message:"کاربری با این شناسه پیدا نشد."},404);
+    await env.DB.prepare("INSERT OR IGNORE INTO user_contacts(owner_id,contact_id) VALUES(?,?)").bind(me.id,contactId).run();
+    return json({success:true,message:"مخاطب اضافه شد.",contact:target});
+  }
+
+  // CONTACTS: remove saved contact
+  if (method === "DELETE" && path.startsWith("/api/contacts/")) {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensureProfileTables(env);
+    const contactId=Number(path.slice("/api/contacts/".length));
+    if(!Number.isSafeInteger(contactId)||contactId<1) return json({success:false,message:"شناسه مخاطب معتبر نیست."},400);
+    await env.DB.prepare("DELETE FROM user_contacts WHERE owner_id=? AND contact_id=?").bind(me.id,contactId).run();
+    return json({success:true,message:"مخاطب حذف شد."});
+  }
 
   // CHAT: search registered users
   if (method === "GET" && path === "/api/users/search") {
