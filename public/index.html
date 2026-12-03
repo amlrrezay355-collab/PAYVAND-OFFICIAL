@@ -662,7 +662,7 @@ async function loadMyProfile(){
   const result=await getApi("/api/profile");myProfile=result.profile;pendingAvatarData=myProfile.avatarData||null;
   $("profileDisplayName").textContent=myProfile.fullName;
   $("profileHandle").textContent="@"+myProfile.username;
-  $("profileRole").textContent=({student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"سازنده"}[myProfile.role]||myProfile.role);
+  $("profileRole").textContent=({student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",admin:"مدیر",representative:"نماینده",vip:"ویژه"}[myProfile.role]||myProfile.role);
   $("profileFullName").value=myProfile.fullName;
   $("profileUsername").value=myProfile.username;
   $("profileUserId").value=myProfile.id;
