@@ -129,14 +129,15 @@ async function render(key){
     let repUi="";
     if(manager()){
      try{
-      const m=await request("classes/"+c.id+"/members");
-      const members=m.members||[];
-      repUi='<div class="portal-inline"><select id="rep-'+c.id+'"><option value="">انتخاب نماینده کلاس</option>'+members.filter(x=>!["creator","admin","teacher"].includes(x.role)).map(x=>'<option value="'+x.id+'" '+(x.isRepresentative?'selected':'')+'>'+esc(x.fullName)+' · #'+x.id+'</option>').join("")+'</select><button class="btn secondary" data-set-rep="'+c.id+'">ثبت نماینده</button></div>';
-      const current=members.find(x=>x.isRepresentative);
-      if(current)repUi+='<p class="portal-muted">نماینده فعلی: '+esc(current.fullName)+'</p><button class="btn secondary" data-remove-rep="'+c.id+'">عزل نماینده</button>';
-     }catch(e){repUi='<p class="portal-muted">فهرست اعضا هنوز در دسترس نیست.</p>'}
+      const m=await request("classes/"+c.id+"/members"),members=m.members||[],assigned=new Set(members.map(x=>Number(x.id)));
+      const available=(m.availableStudents||[]).filter(x=>!assigned.has(Number(x.id)));
+      repUi='<div class="portal-form"><b>اختصاص دانش‌آموز به این کلاس</b><div class="portal-inline"><select id="add-student-'+c.id+'"><option value="">انتخاب دانش‌آموز</option>'+available.map(x=>'<option value="'+x.id+'">'+esc(x.fullName)+' · @'+esc(x.username)+' #'+x.id+'</option>').join("")+'</select><button class="btn secondary" data-add-student="'+c.id+'">افزودن به کلاس</button></div></div>';
+      repUi+='<div class="portal-form"><b>اعضای این کلاس</b>'+(members.length?members.map(x=>'<div class="portal-inline"><span>'+esc(x.fullName)+' · '+esc(x.role==="representative"?"نماینده":"دانش‌آموز")+'</span><button class="btn secondary" data-remove-student="'+c.id+'" data-user-id="'+x.id+'">حذف از کلاس</button></div>').join(""):'<p class="portal-muted">هنوز دانش‌آموزی به این کلاس اختصاص داده نشده است.</p>')+'</div>';
+      repUi+='<div class="portal-inline"><select id="rep-'+c.id+'"><option value="">انتخاب نماینده کلاس</option>'+members.filter(x=>["student","representative"].includes(x.role)).map(x=>'<option value="'+x.id+'" '+(x.isRepresentative?"selected":"")+'>'+esc(x.fullName)+' · #'+x.id+'</option>').join("")+'</select><button class="btn secondary" data-set-rep="'+c.id+'">ثبت نماینده</button></div>';
+      const current=members.find(x=>x.isRepresentative);if(current)repUi+='<p class="portal-muted">نماینده فعلی: '+esc(current.fullName)+'</p><button class="btn secondary" data-remove-rep="'+c.id+'">عزل نماینده</button>';
+     }catch(e){repUi='<p class="portal-muted">فهرست اعضا هنوز در دسترس نیست: '+esc(e.message)+'</p>'}
     }
-    classCards.push('<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(teacher()?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+repUi+'</article>');
+    classCards.push('<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(c.groupId?'<button class="btn primary" data-group="'+c.groupId+'">ورود به گفت‌وگوی کلاس</button>':"")+(teacher()?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+repUi+'</article>');
    }
    content+='<div class="portal-list">'+(classCards.join("")||empty("هنوز عضو کلاسی نیستی."))+'</div>';
   }else if(key==="groups"){
@@ -262,6 +263,8 @@ function bindActions(){
  const b=ev.target.closest("button");if(!b)return;
  try{
 
+ if(b.dataset.addStudent){const userId=$p("add-student-"+b.dataset.addStudent).value;if(!userId)throw Error("ابتدا یک دانش‌آموز انتخاب کن.");await request("classes/"+b.dataset.addStudent+"/members","POST",{userId:Number(userId),action:"add"});alert("دانش‌آموز به کلاس و گروه گفت‌وگوی آن اضافه شد.");go("classes")}
+ if(b.dataset.removeStudent){await request("classes/"+b.dataset.removeStudent+"/members","POST",{userId:Number(b.dataset.userId),action:"remove"});alert("دانش‌آموز از کلاس برداشته شد.");go("classes")}
  if(b.dataset.setRep){await request("classes/"+b.dataset.setRep+"/representative","PUT",{userId:$p("rep-"+b.dataset.setRep).value});alert("نماینده کلاس تعیین شد.");go("classes")}
  if(b.dataset.removeRep){await request("classes/"+b.dataset.removeRep+"/representative","DELETE");alert("نماینده عزل شد.");go("classes")}
  if(b.dataset.leaveGroup){await request("groups/"+b.dataset.leaveGroup+"/leave","POST",{});alert("از گروه خارج شدی.");go("groups")}
