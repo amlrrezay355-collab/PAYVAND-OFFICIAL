@@ -31,7 +31,7 @@ const teacher=()=>manager()||portalUser?.role==="teacher";
 async function request(path,method="GET",body){
  const res=await fetch("/api/platform/"+path,{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({message:"پاسخ سرور قابل خواندن نیست."}));
- if(!res.ok)throw new Error(data.message||"درخواست انجام نشد.");
+ if(!res.ok)throw new Error((data.message||"درخواست انجام نشد.")+(data.diagnostic?" [کد: "+data.diagnostic+"]":""));
  return data;
 }
 function shell(){
