@@ -293,7 +293,7 @@ async function ensurePlatformTables(env) {
     platformSchemaReady = true;
 }
 
-const isPlatformManager = user => ["admin","creator"].includes(String(user?.role || "").toLowerCase());
+const isPlatformManager = user => ["admin","creator","owner"].includes(String(user?.role || "").toLowerCase());
 const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
 const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
 const iranDayKey=()=>{const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;};
@@ -950,8 +950,8 @@ async function handleApi(request, env) {
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
         u.full_name AS teacherName,c.created_at AS createdAt
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
-        WHERE c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)
-        ORDER BY c.id DESC`).bind(me.id,me.id).all();
+        WHERE ?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)
+        ORDER BY c.id DESC`).bind(isPlatformManager(me)?1:0,me.id,me.id).all();
       return json({success:true,classes:rows.results||[]});
     }
 
@@ -1057,7 +1057,7 @@ async function handleApi(request, env) {
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const title=String(b.title||"").trim(),body=String(b.body||"").trim();
       if(title.length<2||title.length>120||body.length<2||body.length>5000)return json({success:false,message:"عنوان یا متن اطلاعیه معتبر نیست."},400);
-      const isCreator=String(me.role||"").toLowerCase()==="creator";
+      const isCreator=["creator","owner"].includes(String(me.role||"").toLowerCase());
       const audience=isCreator&&b.audience==="all"?"all":"class";
       const classId=audience==="class"?Number(b.classId)||null:null;
       if(audience==="all"&&!isCreator)return json({success:false,message:"فقط سازنده می‌تواند اعلان سراسری منتشر کند."},403);
