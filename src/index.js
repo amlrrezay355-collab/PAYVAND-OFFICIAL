@@ -1228,7 +1228,7 @@ export default {
       } catch (error) {
         console.error("PAYVAND API ERROR:", error);
         const detail=String(error?.message||"").toLowerCase();
-        const route = (request.method + "_" + url.pathname.replace(/^\\/api\\//, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")).toUpperCase().slice(0, 42);
+        const route = (request.method + "_" + url.pathname.replace(/^\/api\//, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")).toUpperCase().slice(0, 42);
         const errorType = String(error?.name || "ERROR").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 18);
         let reason="UNCLASSIFIED";
         if(detail.includes("no such table"))reason="TABLE_MISSING";
