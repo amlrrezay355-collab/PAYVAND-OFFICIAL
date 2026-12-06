@@ -4,9 +4,24 @@ const $p=id=>document.getElementById(id);
 let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
- ["home","⌂","خانه"],["messages","✉","پیام‌رسان"],["classes","▦","کلاس‌های من"],["groups","◉","گروه‌ها"],
- ["announcements","▤","اطلاعیه‌ها"],["assignments","✓","تکالیف"],["dailyTasks","☀","تکلیف روزانه"],["quizzes","✎","آزمون‌ها"],["timetable","▦","برنامه هفتگی"],["library","▣","کتابخانه"],["creator","✦","پنل سازنده"],["admin","⚙","مدیریت"]
+ ["home","home","خانه"],["messages","message","پیام‌رسان"],["classes","class","کلاس‌های من"],["groups","users","گروه‌ها"],
+ ["announcements","bell","اطلاعیه‌ها"],["assignments","task","تکالیف"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
 ];
+const iconPaths={
+ home:"<path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/><path d='M9 21v-6h6v6'/>",
+ message:"<path d='M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z'/>",
+ class:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M7 8h10M7 12h10M7 16h6'/>",
+ users:"<path d='M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/><circle cx='10' cy='7' r='4'/><path d='M20 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/>",
+ bell:"<path d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9'/><path d='M10 21h4'/>",
+ task:"<path d='m9 11 2 2 4-4'/><path d='M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'/><path d='M16 3h5v5'/><path d='m21 3-9 9'/>",
+ sun:"<circle cx='12' cy='12' r='4'/><path d='M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42'/>",
+ quiz:"<path d='M9 11a3 3 0 1 1 5.2 2c-1.2 1.2-2.2 1.5-2.2 3'/><path d='M12 20h.01'/><circle cx='12' cy='12' r='10'/>",
+ calendar:"<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M16 3v4M8 3v4M3 10h18'/>",
+ book:"<path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20'/><path d='M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'/><path d='M8 7h8M8 11h8'/>",
+ spark:"<path d='m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z'/><path d='m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1L19 14z'/>",
+ settings:"<circle cx='12' cy='12' r='3'/><path d='m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4L7.3 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 2z'/>"
+};
+const iconSvg=name=>"<svg viewBox='0 0 24 24' aria-hidden='true' focusable='false'><g fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>"+(iconPaths[name]||iconPaths.spark)+"</g></svg>";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const manager=()=>["admin","creator"].includes(String(portalUser?.role||"").toLowerCase());
 const teacher=()=>manager()||portalUser?.role==="teacher";
@@ -50,7 +65,7 @@ function drawNav(){
   if(key==="admin"&&!manager())return;
   if(key==="creator"&&String(portalUser?.role||"").toLowerCase()!=="creator")return;
   const b=document.createElement("button");b.className="portal-nav-btn"+(portalPage===key?" active":"");b.type="button";
-  b.innerHTML='<span class="portal-nav-icon">'+icon+'</span><span>'+title+'</span>';
+  b.innerHTML='<span class="portal-nav-icon">'+iconSvg(icon)+'</span><span class="portal-nav-label">'+title+'</span>';
   b.addEventListener("click",()=>go(key));navEl.append(b);
  });
 }
