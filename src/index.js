@@ -766,21 +766,38 @@ async function handleApi(request, env) {
     const other=await env.DB.prepare("SELECT id,full_name AS fullName,username FROM users WHERE username=? AND is_active=1").bind(username).first();
     if (!other) return json({success:false,message:"کاربری با این نام پیدا نشد."},404);
     if (other.id===me.id) return json({success:false,message:"نمی‌توانی با خودت گفت‌وگو بسازی."},400);
-    const directKey=[me.id,other.id].sort((a,b)=>a-b).join(":");
-    let conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
+    const pair=[Number(me.id),Number(other.id)].sort((a,b)=>a-b);
+    const directKey=pair.join(":");
+    const schema=await env.DB.prepare("PRAGMA table_info(conversations)").all();
+    const cols=new Set((schema.results||[]).map(x=>x.name));
+    let conv=null;
+    if(cols.has("direct_key")) conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
+    // Older PAYVAND databases stored the two participants directly on conversations.
+    if(!conv && cols.has("user1_id") && cols.has("user2_id")) {
+      conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE (user1_id=? AND user2_id=?) OR (user1_id=? AND user2_id=?) ORDER BY rowid LIMIT 1").bind(pair[0],pair[1],pair[1],pair[0]).first();
+    }
     if (!conv) {
-      // Do not use OR IGNORE here: it can silently discard the insert and hide the
-      // actual schema constraint that prevents creating the conversation.
-      const created=await env.DB.prepare("INSERT INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
+      const values={};
+      if(cols.has("type")) values.type="direct";
+      if(cols.has("direct_key")) values.direct_key=directKey;
+      if(cols.has("created_by")) values.created_by=me.id;
+      if(cols.has("user1_id")) values.user1_id=pair[0];
+      if(cols.has("user2_id")) values.user2_id=pair[1];
+      if(cols.has("participant1_id")) values.participant1_id=pair[0];
+      if(cols.has("participant2_id")) values.participant2_id=pair[1];
+      if(cols.has("user_a_id")) values.user_a_id=pair[0];
+      if(cols.has("user_b_id")) values.user_b_id=pair[1];
+      const required=(schema.results||[]).filter(c=>c.notnull && c.dflt_value==null && !c.pk && !(c.name in values));
+      if(required.length) throw new Error("CONVERSATION_SCHEMA_REQUIRED_"+required.map(c=>c.name).join("_"));
+      const keys=Object.keys(values);
+      if(!keys.length) throw new Error("CONVERSATION_SCHEMA_UNSUPPORTED");
+      const sql="INSERT INTO conversations("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+")";
+      const created=await env.DB.prepare(sql).bind(...keys.map(k=>values[k])).run();
       const createdId=Number(created?.meta?.last_row_id || 0);
-      if (createdId>0) {
-        conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE rowid=?").bind(createdId).first();
-      }
+      if(createdId>0) conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE rowid=?").bind(createdId).first();
     }
-    if (!conv || !Number.isSafeInteger(Number(conv.id)) || Number(conv.id)<1) {
-      throw new Error("CONVERSATION_INSERT_NOT_VISIBLE");
-    }
-    // Always repair membership, including conversations created by an earlier request.
+    if (!conv || !Number.isSafeInteger(Number(conv.id)) || Number(conv.id)<1) throw new Error("CONVERSATION_INSERT_NOT_VISIBLE");
+    // Always repair membership, including legacy conversations created by older versions.
     await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),me.id),
       env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),other.id)
