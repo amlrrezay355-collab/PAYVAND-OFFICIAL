@@ -598,7 +598,7 @@ async function handleApi(request, env) {
         id: user.id,
         fullName: user.full_name,
         username: user.username,
-        role: user.role,
+        role: representative ? "representative" : user.role,
         schoolId: user.school_id
       }
     }, 200, {
@@ -614,6 +614,8 @@ async function handleApi(request, env) {
     const user = await getUser(request, env);
 
     if (!user) {
+    await ensurePlatformTables(env);
+    const representative=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=? LIMIT 1").bind(user.id).first();
       return json({
         success: false,
         message: "وارد حساب نشده‌ای."
@@ -659,9 +661,10 @@ async function handleApi(request, env) {
   if (method === "GET" && path === "/api/profile") {
     const me = await getUser(request, env);
     if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    await ensurePlatformTables(env);
     await ensureProfileTables(env);
     const profile = await env.DB.prepare(`
-      SELECT id,full_name AS fullName,username,role,bio,avatar_data AS avatarData,created_at AS createdAt
+      SELECT id,full_name AS fullName,username,CASE WHEN EXISTS(SELECT 1 FROM class_representatives r WHERE r.user_id=users.id) THEN 'representative' ELSE role END AS role,bio,avatar_data AS avatarData,created_at AS createdAt
       FROM users WHERE id=? AND is_active=1
     `).bind(me.id).first();
     return json({success:true,profile});
