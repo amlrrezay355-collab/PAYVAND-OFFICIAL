@@ -1225,12 +1225,16 @@ export default {
       } catch (error) {
         console.error("PAYVAND API ERROR:", error);
         const detail=String(error?.message||"").toLowerCase();
-        let diagnostic="API_UNCLASSIFIED";
-        if(detail.includes("no such table"))diagnostic="API_TABLE_MISSING";
-        else if(detail.includes("no such column"))diagnostic="API_COLUMN_MISSING";
-        else if(detail.includes("unique"))diagnostic="API_DUPLICATE_CONSTRAINT";
-        else if(detail.includes("constraint"))diagnostic="API_DATA_CONSTRAINT";
-        else if(detail.includes("database")||detail.includes("d1"))diagnostic="API_DATABASE_FAILURE";
+        const route = (request.method + "_" + url.pathname.replace(/^\\/api\\//, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")).toUpperCase().slice(0, 42);
+        const errorType = String(error?.name || "ERROR").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 18);
+        let reason="UNCLASSIFIED";
+        if(detail.includes("no such table"))reason="TABLE_MISSING";
+        else if(detail.includes("no such column"))reason="COLUMN_MISSING";
+        else if(detail.includes("unique"))reason="DUPLICATE_CONSTRAINT";
+        else if(detail.includes("constraint"))reason="DATA_CONSTRAINT";
+        else if(detail.includes("database")||detail.includes("d1"))reason="DATABASE_FAILURE";
+        else if(detail.includes("not authorized")||detail.includes("permission"))reason="PERMISSION_FAILURE";
+        const diagnostic=("API_"+route+"_"+reason+"_"+errorType).slice(0,90);
         return json({
           success: false,
           message: "خطای داخلی سرور رخ داد.",
