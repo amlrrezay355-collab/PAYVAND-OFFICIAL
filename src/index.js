@@ -297,6 +297,7 @@ const isPlatformManager = user => ["admin","creator","owner"].includes(String(us
 const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
 const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
 const iranDayKey=()=>{const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;};
+const iranNextDayKey=()=>{const [y,m,d]=iranDayKey().split("-").map(Number);return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10);};
 
 async function handleApi(request, env) {
   const url = new URL(request.url);
@@ -947,11 +948,15 @@ async function handleApi(request, env) {
     }
 
     if (method === "GET" && path === "/api/platform/classes") {
+      const seedOwner=await env.DB.prepare("SELECT id FROM users ORDER BY CASE WHEN role IN ('creator','owner') THEN 0 WHEN role IN ('admin','school_admin') THEN 1 WHEN role='teacher' THEN 2 ELSE 3 END,id LIMIT 1").first();
+      if(seedOwner){
+        const seeds=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
+        await env.DB.batch(seeds.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,seedOwner.id,seedOwner.id,name)));
+      }
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
         u.full_name AS teacherName,c.created_at AS createdAt
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
-        WHERE ?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)
-        ORDER BY c.id DESC`).bind(isPlatformManager(me)?1:0,me.id,me.id).all();
+        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).all();
       return json({success:true,classes:rows.results||[]});
     }
 
@@ -980,7 +985,7 @@ async function handleApi(request, env) {
     if(cm&&method==="GET"){
       const cid=Number(cm[1]),ok=await env.DB.prepare("SELECT 1 FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(cid,me.id,isPlatformManager(me)?1:0).first();
       if(!ok)return json({success:false,message:"دسترسی ندارید."},403);
-      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,u.role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
+      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
       return json({success:true,members:rows.results||[]});
     }
     const cr=path.match(/^\/api\/platform\/classes\/(\d+)\/representative$/);
@@ -993,7 +998,6 @@ async function handleApi(request, env) {
       const old=await env.DB.prepare("SELECT user_id FROM class_representatives WHERE class_id=?").bind(cid).first();
       await env.DB.prepare("INSERT INTO class_representatives(class_id,user_id,assigned_by) VALUES(?,?,?) ON CONFLICT(class_id) DO UPDATE SET user_id=excluded.user_id,assigned_by=excluded.assigned_by,assigned_at=CURRENT_TIMESTAMP").bind(cid,uid,me.id).run();
       if(old&&Number(old.user_id)!==uid){const still=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=?").bind(old.user_id).first();if(!still)await env.DB.prepare("UPDATE users SET role='student' WHERE id=? AND role='representative'").bind(old.user_id).run();}
-      await env.DB.prepare("UPDATE users SET role='representative' WHERE id=? AND role='student'").bind(uid).run();
       return json({success:true,message:"نماینده کلاس تعیین شد."});
     }
     if(cr&&method==="DELETE"){
@@ -1004,9 +1008,9 @@ async function handleApi(request, env) {
       return json({success:true,message:"نماینده عزل شد."});
     }
     if(path==="/api/platform/daily-tasks"&&method==="GET"){
-      const day=iranDayKey(),cid=Number(url.searchParams.get("classId"))||0;
-      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key=? AND (?=0 OR t.class_id=?) AND EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?) ORDER BY c.name").bind(me.id,day,cid,cid,me.id).all();
-      const classes=await env.DB.prepare("SELECT c.id,c.name,r.user_id AS representativeId FROM school_classes c JOIN class_members m ON m.class_id=c.id AND m.user_id=? LEFT JOIN class_representatives r ON r.class_id=c.id ORDER BY c.name").bind(me.id).all();
+      const day=iranDayKey(),cid=Number(url.searchParams.get("classId"))||0,isManager=isPlatformManager(me);
+      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key=? AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,cid,cid,isManager?1:0,me.id).all();
+      const classes=await env.DB.prepare("SELECT c.id,c.name,r.user_id AS representativeId FROM school_classes c LEFT JOIN class_representatives r ON r.class_id=c.id WHERE (?=1 OR r.user_id=?) ORDER BY c.name").bind(isManager?1:0,me.id).all();
       return json({success:true,dayKey:day,tasks:rows.results||[],classes:classes.results||[]});
     }
     if(path==="/api/platform/daily-tasks"&&method==="POST"){
@@ -1014,12 +1018,13 @@ async function handleApi(request, env) {
       const cid=Number(b.classId),title=String(b.title||"").trim(),description=String(b.description||"").trim();
       const c=await env.DB.prepare("SELECT sc.teacher_id AS teacherId,cr.user_id AS representativeId FROM school_classes sc LEFT JOIN class_representatives cr ON cr.class_id=sc.id WHERE sc.id=?").bind(cid).first();
       if(!c)return json({success:false,message:"کلاس پیدا نشد."},404);
-      if(!isPlatformManager(me)&&Number(c.teacherId)!==me.id&&Number(c.representativeId)!==me.id)return json({success:false,message:"فقط معلم یا نماینده همین کلاس می‌تواند تکلیف روزانه ثبت کند."},403);
+      if(!isPlatformManager(me)&&Number(c.representativeId)!==me.id)return json({success:false,message:"فقط نماینده همان کلاس یا مدیر و سازنده می‌توانند تکلیف روز آینده را ثبت کنند."},403);
       if(title.length<2||title.length>140||description.length>4000)return json({success:false,message:"عنوان یا شرح تکلیف معتبر نیست."},400);
-      const day=iranDayKey();
+      const day=iranNextDayKey();
       await env.DB.prepare("INSERT INTO daily_class_tasks(class_id,day_key,title,description,created_by) VALUES(?,?,?,?,?) ON CONFLICT(class_id,day_key) DO UPDATE SET title=excluded.title,description=excluded.description,created_by=excluded.created_by,created_at=CURRENT_TIMESTAMP").bind(cid,day,title,description,me.id).run();
-      return json({success:true,dayKey:day,message:"تکلیف امروز ثبت شد."});
+      return json({success:true,dayKey:day,message:"تکلیف روز آینده ثبت شد."});
     }
+    
     const ds=path.match(/^\/api\/platform\/daily-tasks\/(\d+)\/submissions$/);
     if(ds&&method==="POST"){
       const tid=Number(ds[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
@@ -1138,7 +1143,7 @@ async function handleApi(request, env) {
 
     if (method === "GET" && path === "/api/platform/users") {
       if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده به فهرست کاربران دسترسی دارد."},403);
-      const rows=await env.DB.prepare("SELECT id,full_name AS fullName,username,role,is_active AS isActive,created_at AS createdAt FROM users ORDER BY id DESC LIMIT 300").all();
+      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN EXISTS(SELECT 1 FROM class_representatives r WHERE r.user_id=u.id) THEN 'representative' ELSE u.role END AS role,u.is_active AS isActive,u.created_at AS createdAt FROM users u ORDER BY u.id DESC LIMIT 300").all();
       return json({success:true,users:rows.results||[]});
     }
 
