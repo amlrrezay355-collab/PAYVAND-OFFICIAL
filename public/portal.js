@@ -84,104 +84,23 @@ function page(title,desc,content){const w=$p("portalWorkspace");let old=$p("port
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
 
 function mountVirtualClassroom(area){
- const status=area.querySelector("#pvMeetStatus"),frame=area.querySelector("#pvMeetFrame");
- let vdo=null,controller=null,localStream=null,roomCode="",connected=false,muted=false,cameraOff=false,handRaised=false;
+ const frame=area.querySelector("#pvMeetFrame");
+ const status=area.querySelector("#pvMeetStatus");
  const setStatus=t=>{if(status)status.textContent=t};
- const makeTile=(id,name,stream,local=false)=>{
-  if(!frame)return;
-  let tile=frame.querySelector('[data-stream-tile="'+CSS.escape(id)+'"]');
-  if(!tile){tile=document.createElement("article");tile.className="pv-video-tile";tile.dataset.streamTile=id;tile.innerHTML='<video autoplay playsinline></video><span class="pv-video-name"></span>';frame.append(tile);}
-  const video=tile.querySelector("video");if(stream&&video.srcObject!==stream){video.srcObject=stream;video.muted=local;}
-  tile.querySelector(".pv-video-name").textContent=name+(local?" · شما":"");
- };
- const loadSdk=()=>new Promise((resolve,reject)=>{
-  if(window.VDONinjaSDK){resolve();return}
-  const existing=document.querySelector('script[data-payvand-vdo-sdk="1"]');
-  if(existing){existing.addEventListener("load",resolve,{once:true});existing.addEventListener("error",()=>reject(new Error("بارگذاری موتور تماس تصویری انجام نشد.")),{once:true});return}
-  const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/gh/steveseguin/ninjasdk@latest/vdoninja-sdk.min.js";script.async=true;script.dataset.payvandVdoSdk="1";
-  script.onload=resolve;script.onerror=()=>reject(new Error("دریافت SDK کلاس مجازی ممکن نشد؛ اتصال اینترنت را بررسی کن."));document.head.append(script);
+ const url="https://www.schooling.com/";
+ if(frame){
+  frame.innerHTML='<iframe title="Schooling online classroom" src="'+url+'" allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-read; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:100%;min-height:520px;border:0;background:#fff"></iframe>';
+ }
+ area.querySelector("#pvOpenSchooling")?.addEventListener("click",()=>{
+  const w=window.open(url,"_blank","noopener,noreferrer");
+  if(!w)setStatus("مرورگر بازشدن پنجره جدید را مسدود کرد؛ از پیوند باز کردن مستقیم استفاده کن.");
+  else setStatus("صفحه Schooling در زبانه جدید باز شد. اگر داخل کادر بارگذاری نشد، از زبانه جدید استفاده کن.");
  });
- const stop=async()=>{
-  connected=false;
-  try{controller?.stop?.()}catch{}
-  try{if(vdo)await vdo.disconnect()}catch{}
-  if(localStream)localStream.getTracks().forEach(t=>t.stop());
-  localStream=null;controller=null;vdo=null;
-  if(frame){frame.replaceChildren();const box=document.createElement("div");box.className="pv-meet-placeholder";box.innerHTML="<strong>از کلاس خارج شدی</strong><span>برای ورود دوباره، کد کلاس را وارد کن.</span>";frame.append(box);}
-  setStatus("از کلاس خارج شدی");
- };
- const join=async code=>{
-  if(connected)return;
-  if(!/^[A-Za-z0-9]{8,20}$/.test(code)){alert("کد کلاس معتبر نیست. کد باید بین ۸ تا ۲۰ حرف یا عدد باشد.");return}
-  const createBtn=area.querySelector("#pvCreateRoom"),joinBtn=area.querySelector("#pvJoinRoom");
-  if(createBtn)createBtn.disabled=true;if(joinBtn)joinBtn.disabled=true;
-  setStatus("در حال آماده‌سازی اتصال امن...");
-  try{
-   if(!navigator.mediaDevices?.getUserMedia)throw new Error("مرورگر اجازه دسترسی به دوربین و میکروفون را نمی‌دهد. با نشانی HTTPS و مرورگر به‌روز وارد شو.");
-   await loadSdk();
-   const label=String(portalUser?.fullName||portalUser?.username||"کاربر پیوند").slice(0,48);
-   const room="payvand_"+code.toLowerCase(),password="PV_"+code;
-   vdo=new window.VDONinjaSDK({salt:"vdo.ninja",password, label, autoRecover:true, autoRelay:true});
-   vdo.addEventListener("track",event=>{
-    const d=event.detail||{},stream=(d.streams||[])[0];
-    if(!stream)return;
-    const sid=String(d.streamID||d.uuid||"participant");
-    makeTile(sid,"شرکت‌کننده",stream,false);
-   });
-   vdo.addEventListener("peerDisconnected",()=>setStatus("یکی از شرکت‌کنندگان از اتصال خارج شد."));
-   vdo.addEventListener("connectionFailed",()=>setStatus("اتصال یکی از شرکت‌کنندگان برقرار نشد؛ شبکه را بررسی کنید."));
-   await vdo.connect();
-   await vdo.joinRoom({room,password});
-   localStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:true});
-   const streamID="pv_"+(window.crypto?.randomUUID?crypto.randomUUID().replace(/-/g,"").slice(0,16):Math.random().toString(36).slice(2,18));
-   await vdo.publish(localStream,{room,streamID,label,password,media:{video:{maxBitrate:900000,frameRate:24},audio:{maxBitrate:64000}}});
-   frame?.querySelector(".pv-meet-placeholder")?.remove();
-   makeTile("local_"+streamID,label,localStream,true);
-   controller=await vdo.autoConnect({room,mode:"full",view:{audio:true,video:true},label,password,filter:peer=>peer?.streamID!==streamID});
-   roomCode=code;connected=true;
-   setStatus("به کلاس پیوند متصل شدی · کد کلاس: "+roomCode);
-   const codeInput=area.querySelector("#pvRoomCode");if(codeInput)codeInput.value=roomCode;
-   area.querySelector("#pvCopyRoom")?.removeAttribute("disabled");
-  }catch(error){
-   await stop();
-   setStatus("اتصال برقرار نشد: "+(error.message||"خطای ناشناخته"));
-   alert("ورود به کلاس انجام نشد: "+(error.message||"خطای ناشناخته"));
-  }finally{if(createBtn)createBtn.disabled=false;if(joinBtn)joinBtn.disabled=false;}
- };
- area.querySelector("#pvCreateRoom")?.addEventListener("click",()=>{
-  const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);
-  const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const code=Array.from(bytes,b=>alphabet[b%alphabet.length]).join("");
-  const input=area.querySelector("#pvRoomCode");if(input)input.value=code;
-  join(code);
+ area.querySelector("#pvReloadSchooling")?.addEventListener("click",()=>{
+  const f=frame?.querySelector("iframe");if(f)f.src=url;
+  setStatus("درخواست بارگذاری دوباره صفحه Schooling ارسال شد.");
  });
- area.querySelector("#pvJoinRoom")?.addEventListener("click",()=>join((area.querySelector("#pvRoomCode")?.value||"").trim()));
- area.querySelector("#pvCopyRoom")?.addEventListener("click",async()=>{
-  if(!roomCode){alert("ابتدا وارد کلاس شو یا یک کلاس جدید بساز.");return}
-  try{await navigator.clipboard.writeText(roomCode);setStatus("کد کلاس کپی شد: "+roomCode)}catch{alert("کپی خودکار ممکن نیست؛ کد کلاس را دستی انتخاب کن.")}
- });
- area.querySelectorAll("[data-class-action]").forEach(b=>b.addEventListener("click",async()=>{
-  const action=b.dataset.classAction;
-  if(action==="end"){await stop();return}
-  if(!connected){alert("ابتدا وارد کلاس شو.");return}
-  if(action==="mic"){
-   const track=localStream?.getAudioTracks()[0];if(!track)return;
-   muted=!muted;track.enabled=!muted;b.classList.toggle("active",muted);b.querySelector("small").textContent=muted?"روشن کردن میکروفون":"میکروفون";setStatus(muted?"میکروفون خاموش است":"میکروفون روشن است");
-  }else if(action==="camera"){
-   const track=localStream?.getVideoTracks()[0];if(!track)return;
-   cameraOff=!cameraOff;track.enabled=!cameraOff;b.classList.toggle("active",cameraOff);b.querySelector("small").textContent=cameraOff?"روشن کردن دوربین":"دوربین";setStatus(cameraOff?"دوربین خاموش است":"دوربین روشن است");
-  }else if(action==="hand"){
-   handRaised=!handRaised;b.classList.toggle("active",handRaised);setStatus(handRaised?"دستت را بالا بردی":"دستت را پایین آوردی");
-   try{vdo?.sendData({type:"payvand_hand",raised:handRaised,name:String(portalUser?.fullName||"دانش‌آموز")})}catch{}
-  }else if(action==="participants"){
-   const count=frame?.querySelectorAll(".pv-video-tile").length||0;alert("تعداد تصویرهای دریافت‌شده در این دستگاه: "+count);
-  }else if(action==="screen"){
-   alert("اشتراک‌گذاری صفحه در مرحله بعدی اتصال اضافه می‌شود؛ فعلاً دوربین و میکروفون فعال‌اند.");
-  }else{
-   alert("این ابزار هنوز به موتور کلاس وصل نشده است و فعلاً فعال نیست.");
-  }
- }));
- const style=document.createElement("style");style.textContent="#pvMeetFrame{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:14px!important;background:#101827!important;align-content:start}.pv-video-tile{position:relative;min-height:180px;aspect-ratio:16/9;background:#263449;border-radius:14px;overflow:hidden}.pv-video-tile video{width:100%;height:100%;object-fit:cover}.pv-video-name{position:absolute;right:10px;bottom:10px;background:#111b;color:white;padding:5px 10px;border-radius:8px;font-size:12px}.pv-tool-button.active{background:#dbeafe!important;color:#1d4ed8!important}.pv-meet-placeholder{grid-column:1/-1;min-height:260px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;color:#dbeafe;text-align:center;padding:25px}";area.append(style);
+ setStatus("در حال آزمایش نمایش Schooling داخل پیوند؛ ممکن است خود سرویس نمایش درون‌صفحه‌ای را مسدود کند.");
 }
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
@@ -259,8 +178,8 @@ async function render(key){
    if(teacher())content+='<div class="portal-form">'+field("عنوان آزمون","quizTitle","عنوان")+textArea("توضیحات","quizDescription")+field("متن سؤال","quizQuestion","سؤال اول")+field("گزینه‌ها با | جدا شوند","quizOptions","گزینه ۱ | گزینه ۲ | گزینه ۳")+field("شماره گزینه درست (از 1)","quizCorrect","1","number")+'<div class="wide">'+button("ساخت آزمون یک‌سؤالی","createQuizBtn")+'</div></div>';
    const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span><button class="btn secondary" data-quiz="'+q.id+'">شروع آزمون</button></article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
   }else if(key==="virtualClass"){
-   title="کلاس مجازی";desc="کلاس زنده و تعاملی با صدا، تصویر و ابزارهای آموزشی";
-   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>یادگیری، نزدیک‌تر از همیشه</h2><p>یک کلاس ایجاد کن یا با کد دریافتی وارد جلسه شو.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-entry"><label>کد کلاس<input id="pvRoomCode" autocomplete="off" placeholder="کد کلاس را وارد کن"></label><div class="pv-room-actions">'+(teacher()?'<button type="button" class="btn primary" id="pvCreateRoom">ایجاد کلاس جدید</button>':'')+'<button type="button" class="btn secondary" id="pvJoinRoom">ورود به کلاس</button><button type="button" class="btn secondary" id="pvCopyRoom">کپی کد</button></div><small>برای کلاس جدید، معلم یا مدیر باید اتاق را ایجاد کند و کد را به دانش‌آموزان بدهد.</small></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:620px;min-height:520px;padding:0;overflow:hidden;position:relative"><div class="pv-meet-placeholder"><div class="pv-stage-symbol">'+iconSvg("video",54)+'</div><strong>اتاق کلاس مجازی</strong><span>پس از ایجاد یا ورود، تصویر زندهٔ کلاس اینجا نمایش داده می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">هنوز وارد جلسه نشده‌ای</div><div class="pv-classroom-toolbar">'+[['mic','میکروفون'],['camera','دوربین'],['screen','اشتراک صفحه'],['hand','بالا بردن دست'],['chat','گفت‌وگو'],['participants','شرکت‌کنندگان'],['board','تخته هوشمند'],['record','ضبط جلسه'],['end','خروج از کلاس']].map(x=>'<button type="button" class="pv-tool-button" data-class-action="'+x[0]+'"><span>'+iconSvg(x[0],22)+'</span><small>'+x[1]+'</small></button>').join("")+'</div></div><div class="pv-classroom-section-head"><div><h3>ابزارهای کلاس</h3><p>برای استفاده، ابتدا وارد یک جلسه شو.</p></div><span class="pv-coming-soon">اتصال زنده</span></div><p class="pv-classroom-note">اتصال قبلی به سرویس خارجی حذف شده است؛ چون دسترسی آن در ایران قابل اتکا نبود و محتوای تصویری آن تحت کنترل پیوند قرار نداشت. تا زمان انتخاب و راه‌اندازی سرویس مناسب و قابل‌دسترسی در ایران، هیچ محتوای خارجی یا تصویر ناشناسی در این بخش بارگذاری نمی‌شود.</p></section>';
+   title="کلاس مجازی";desc="اتصال آزمایشی به Schooling";
+   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>کلاس مجازی پیوند</h2><p>در حال آزمایش اتصال به سرویس Schooling؛ اگر صفحه داخل کادر باز نشد، آن را در زبانه جداگانه باز کن.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-actions"><button type="button" class="btn primary" id="pvOpenSchooling">باز کردن کلاس در زبانه جدید</button><button type="button" class="btn secondary" id="pvReloadSchooling">بارگذاری دوباره</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>در حال بارگذاری Schooling</strong><span>اگر سرویس اجازه نمایش داخل پیوند را ندهد، از دکمهٔ بالای صفحه استفاده کن.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">در حال اتصال آزمایشی…</div><p class="pv-classroom-note">این فقط اتصال آزمایشی به صفحهٔ سرویس است؛ هنوز ورود یکپارچه، کلاس اختصاصی پیوند، کنترل نقش معلم و دانش‌آموز، و تضمین دسترسی از ایران تأیید نشده‌اند. هنگام آزمایش، اطلاعات ورود پیوند را در سایت خارجی وارد نکن و هیچ رمز یا کد محرمانه‌ای را به اشتراک نگذار.</p></section>';
    const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
   }else if(key==="timetable"){
    const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
