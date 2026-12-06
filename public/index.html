@@ -589,8 +589,8 @@ async function loadConversations(){
    const meta=document.createElement("div");meta.className="person-meta";
    const name=document.createElement("b");name.textContent=title;
    const preview=document.createElement("small");preview.textContent=row.kind==="conversation"?(d.lastMessage||"هنوز پیامی ارسال نشده"):"@"+username;
-   meta.append(name,preview);item.append(avatar,meta);
-   if(row.kind==="conversation"&&d.type&&d.type!=="direct"){const type=document.createElement("span");type.className="conversation-type";type.textContent=d.type==="group"?"گروه":"کانال";item.append(type)}
+   meta.append(name,preview);item.dataset.search=(title+" "+preview.textContent).toLowerCase();item.append(avatar,meta);
+   if(row.kind==="conversation"&&(d.type==="group"||d.type==="channel")){const type=document.createElement("span");type.className="conversation-type";type.textContent=d.type==="group"?"گروه":"کانال";item.append(type)}
    item.addEventListener("click",()=>row.kind==="conversation"?openConversation(d.id,title,username):startConversation(username,title));
    box.append(item);
   });
@@ -603,6 +603,7 @@ $("userSearch").addEventListener("input",()=>{
 });
 async function searchUsers(q){
  const box=$("searchResults");box.textContent="";
+ document.querySelectorAll("#conversationList .conversation-item").forEach(item=>{item.style.display=!q||item.dataset.search?.includes(q.toLowerCase())?"flex":"none"});
  if(q.length<2)return;
  try{
   const data=await getApi("/api/users/search?q="+encodeURIComponent(q));
