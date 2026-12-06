@@ -767,10 +767,10 @@ async function handleApi(request, env) {
     if (!other) return json({success:false,message:"کاربری با این نام پیدا نشد."},404);
     if (other.id===me.id) return json({success:false,message:"نمی‌توانی با خودت گفت‌وگو بسازی."},400);
     const directKey=[me.id,other.id].sort((a,b)=>a-b).join(":");
-    let conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
+    let conv=await env.DB.prepare("SELECT COALESCE(id,rowid) AS id FROM conversations WHERE direct_key=? ORDER BY COALESCE(id,rowid) LIMIT 1").bind(directKey).first();
     if (!conv) {
       await env.DB.prepare("INSERT OR IGNORE INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
-      conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
+      conv=await env.DB.prepare("SELECT COALESCE(id,rowid) AS id FROM conversations WHERE direct_key=? ORDER BY COALESCE(id,rowid) LIMIT 1").bind(directKey).first();
     }
     if (!conv || !Number.isSafeInteger(Number(conv.id)) || Number(conv.id)<1) {
       throw new Error("CONVERSATION_CREATE_FAILED");
@@ -1231,7 +1231,8 @@ export default {
         const route = (request.method + "_" + url.pathname.replace(/^\/api\//, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")).toUpperCase().slice(0, 42);
         const errorType = String(error?.name || "ERROR").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 18);
         let reason="UNCLASSIFIED";
-        if(detail.includes("no such table"))reason="TABLE_MISSING";
+        if(detail.includes("conversation_create_failed"))reason="CONVERSATION_CREATE_FAILED";
+        else if(detail.includes("no such table"))reason="TABLE_MISSING";
         else if(detail.includes("no such column"))reason="COLUMN_MISSING";
         else if(detail.includes("unique"))reason="DUPLICATE_CONSTRAINT";
         else if(detail.includes("constraint"))reason="DATA_CONSTRAINT";
