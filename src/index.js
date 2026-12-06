@@ -952,12 +952,13 @@ async function handleApi(request, env) {
       if(seedOwner){
         const seeds=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
         await env.DB.batch(seeds.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,seedOwner.id,seedOwner.id,name)));
+        await env.DB.batch(seeds.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(seedOwner.id,name)));
       }
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
-        u.full_name AS teacherName,c.created_at AS createdAt
+        u.full_name AS teacherName,c.created_at AS createdAt,EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
-        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).all();
-      return json({success:true,classes:rows.results||[]});
+        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id).all();
+      return json({success:true,classes:(rows.results||[]).map(c=>({...c,joinCode:isPlatformTeacher(me)?c.joinCode:null}))});
     }
 
     if (method === "POST" && path === "/api/platform/classes") {
@@ -1068,7 +1069,7 @@ async function handleApi(request, env) {
       if(audience==="all"&&!isCreator)return json({success:false,message:"فقط سازنده می‌تواند اعلان سراسری منتشر کند."},403);
       if(audience==="class"){
         if(!classId)return json({success:false,message:"کلاس اعلان را انتخاب کن."},400);
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"اجازه انتشار در این کلاس را نداری."},403);
       }
       const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
@@ -1090,7 +1091,7 @@ async function handleApi(request, env) {
       if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند تکلیف تعریف کند."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const classId=Number(b.classId),title=String(b.title||"").trim(),description=String(b.description||"").trim(),dueAt=String(b.dueAt||"").trim()||null;
-      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
       if(!owns||title.length<2||title.length>120||description.length>5000)return json({success:false,message:"اطلاعات تکلیف یا کلاس معتبر نیست."},400);
       const result=await env.DB.prepare("INSERT INTO school_assignments(class_id,title,description,due_at,created_by) VALUES(?,?,?,?,?)").bind(classId,title,description,dueAt,me.id).run();
       return json({success:true,id:result.meta.last_row_id,message:"تکلیف ثبت شد."},201);
@@ -1120,7 +1121,7 @@ async function handleApi(request, env) {
       if(!isPlatformTeacher(me))return json({success:false,message:"اجازه ویرایش برنامه هفتگی نداری."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const classId=Number(b.classId),weekday=Number(b.weekday),start=String(b.startTime||""),end=String(b.endTime||""),room=String(b.room||"").slice(0,80),subject=String(b.subject||"").slice(0,80);
-      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
       if(!owns||weekday<0||weekday>6||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start>=end)return json({success:false,message:"زمان یا کلاس معتبر نیست."},400);
       await env.DB.prepare("INSERT INTO class_timetable(class_id,weekday,start_time,end_time,room,subject,created_by) VALUES(?,?,?,?,?,?,?)").bind(classId,weekday,start,end,room,subject,me.id).run();
       return json({success:true,message:"برنامه ثبت شد."},201);
@@ -1181,7 +1182,7 @@ async function handleApi(request, env) {
       const questions=Array.isArray(b.questions)?b.questions:[];
       if(title.length<2||title.length>120||description.length>1000||questions.length<1||questions.length>50)return json({success:false,message:"عنوان یا تعداد سؤال‌ها معتبر نیست."},400);
       if(classId){
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
       }
       const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by) VALUES(?,?,?,?)").bind(title,description,classId,me.id).run();
