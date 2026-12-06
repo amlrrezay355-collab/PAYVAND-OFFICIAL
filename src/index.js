@@ -787,6 +787,8 @@ async function handleApi(request, env) {
       if(cols.has("participant2_id")) values.participant2_id=pair[1];
       if(cols.has("user_a_id")) values.user_a_id=pair[0];
       if(cols.has("user_b_id")) values.user_b_id=pair[1];
+      const now=new Date().toISOString();
+      for (const name of ["created_at","updated_at"]) if(cols.has(name)) values[name]=now;
       const required=(schema.results||[]).filter(c=>c.notnull && c.dflt_value==null && !c.pk && !(c.name in values));
       if(required.length) throw new Error("CONVERSATION_SCHEMA_REQUIRED_"+required.map(c=>c.name).join("_"));
       const keys=Object.keys(values);
@@ -797,11 +799,26 @@ async function handleApi(request, env) {
       if(createdId>0) conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE rowid=?").bind(createdId).first();
     }
     if (!conv || !Number.isSafeInteger(Number(conv.id)) || Number(conv.id)<1) throw new Error("CONVERSATION_INSERT_NOT_VISIBLE");
-    // Always repair membership, including legacy conversations created by older versions.
-    await env.DB.batch([
-      env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),me.id),
-      env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),other.id)
-    ]);
+    const memberSchema=await env.DB.prepare("PRAGMA table_info(conversation_members)").all();
+    const memberCols=memberSchema.results||[];
+    const memberNames=new Set(memberCols.map(c=>c.name));
+    const memberValues={conversation_id:Number(conv.id),user_id:null};
+    const joinedAt=new Date().toISOString();
+    for(const name of ["joined_at","created_at","added_at"]) if(memberNames.has(name)) memberValues[name]=joinedAt;
+    for(const name of ["role","member_role"]) if(memberNames.has(name)) memberValues[name]="member";
+    for(const name of ["is_admin","is_owner"]) if(memberNames.has(name)) memberValues[name]=0;
+    const memberRequired=memberCols.filter(c=>c.notnull && c.dflt_value==null && !c.pk && !(c.name in memberValues));
+    if(memberRequired.length) throw new Error("MEMBERSHIP_SCHEMA_REQUIRED_"+memberRequired.map(c=>c.name).join("_"));
+    const memberKeys=Object.keys(memberValues);
+    const memberSql="INSERT OR IGNORE INTO conversation_members("+memberKeys.join(",")+") VALUES("+memberKeys.map(()=>"?").join(",")+")";
+    try {
+      await env.DB.batch([
+        env.DB.prepare(memberSql).bind(...memberKeys.map(k=>k==="user_id"?me.id:memberValues[k])),
+        env.DB.prepare(memberSql).bind(...memberKeys.map(k=>k==="user_id"?other.id:memberValues[k]))
+      ]);
+    } catch(error) {
+      throw new Error("MEMBERSHIP_INSERT_FAILED_"+String(error?.message||error).slice(0,100));
+    }
     return json({success:true,conversationId:Number(conv.id),other:{fullName:other.fullName,username:other.username}});
   }
 
