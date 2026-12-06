@@ -1277,7 +1277,8 @@ export default {
         else if(detail.includes("constraint"))reason="DATA_CONSTRAINT";
         else if(detail.includes("database")||detail.includes("d1"))reason="DATABASE_FAILURE";
         else if(detail.includes("not authorized")||detail.includes("permission"))reason="PERMISSION_FAILURE";
-        const diagnostic=("API_"+route+"_"+reason+"_"+errorType).slice(0,90);
+        const detailCode=String(error?.message||"").replace(/[^a-zA-Z0-9_ .:-]/g,"").replace(/\\s+/g,"_").toUpperCase().slice(0,65);
+        const diagnostic=("API_"+route+"_"+reason+"_"+errorType+"_"+detailCode).slice(0,150);
         return json({
           success: false,
           message: "خطای داخلی سرور رخ داد.",
