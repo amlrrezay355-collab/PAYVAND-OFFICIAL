@@ -193,7 +193,60 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 @media(max-width:520px){.hero-art{padding:6px;border-radius:21px}.hero-art img{border-radius:16px}.hero-art-caption{right:12px;left:12px;bottom:12px}.hero-art-caption small{font-size:9px}}
 </style>
   <link rel="stylesheet" href="/portal.css?v=9">
-</head>
+<style>
+/* Unified messenger refresh */
+.messenger{grid-template-columns:350px minmax(0,1fr);gap:14px;margin-top:18px;height:calc(100vh - 92px)}
+.chat-sidebar{position:relative;background:#fff;border:1px solid #e6edf5;border-radius:22px;box-shadow:0 12px 35px rgba(27,59,92,.07)}
+.chat-main{background:#fbfdff;border:1px solid #e6edf5;border-radius:22px}
+.messenger-heading{padding:21px 20px 14px;border:0}
+.messenger-heading h2{font-size:21px;color:#1b3653;font-weight:900}
+.messenger-heading small{display:block;color:#8b9caf;font-size:10px;margin-top:5px}
+.messenger-heading .online{font-size:10px;color:#269b7c;background:#eaf8f2;padding:7px 10px;border-radius:20px}
+.messenger-search{position:relative;padding:8px 15px 15px}
+.messenger-search input{background:#f4f7fb;border:1px solid #e8eef5;color:#29425e;padding:13px 40px 13px 13px;border-radius:13px;font-size:11px}
+.messenger-search input::placeholder{color:#9aa9b9}
+.messenger-search input:focus{border-color:#9fc4ed;box-shadow:0 0 0 3px #3d8de714}
+.search-symbol{position:absolute;right:28px;top:17px;color:#7e94ad;font-size:23px;z-index:1}
+.list-caption{padding:9px 18px;color:#92a1b2;font-size:10px;font-weight:800}
+.search-results,.conversation-list{flex:1;min-height:0;overflow-y:auto}
+.search-result,.conversation-item{padding:13px 16px;border-bottom:1px solid #f0f3f7;gap:11px;color:#29415d;transition:background .15s}
+.search-result:hover,.conversation-item:hover,.conversation-item.selected{background:#f2f7fd}
+.conversation-item .avatar,.search-result .avatar{width:45px;height:45px;border-radius:16px;background:linear-gradient(145deg,#e1efff,#d9f5ef);color:#3976b5;font-size:16px}
+.conversation-item .person-meta b,.search-result .person-meta b{font-size:12px;color:#253f5b}
+.conversation-item .person-meta small,.search-result .person-meta small{color:#91a0b0;font-size:10px}
+.conversation-item .conversation-type{font-size:9px;color:#8da0b4;margin-right:auto}
+.messenger-fab{position:absolute;z-index:10;bottom:22px;left:22px;width:54px;height:54px;border:0;border-radius:18px;background:linear-gradient(145deg,#3989e8,#246ac6);color:#fff;font-size:31px;line-height:1;box-shadow:0 12px 25px #2c75c64d;cursor:pointer;transition:transform .18s,box-shadow .18s}
+.messenger-fab:hover{transform:translateY(-3px) rotate(90deg);box-shadow:0 16px 30px #2c75c65c}
+.messenger-create-menu{display:none;position:absolute;z-index:12;left:18px;bottom:86px;width:245px;padding:8px;background:#fff;border:1px solid #e7edf4;border-radius:17px;box-shadow:0 18px 45px rgba(25,57,91,.16)}
+.messenger-create-menu.show{display:grid;gap:3px;animation:messengerPop .16s ease-out}
+@keyframes messengerPop{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:none}}
+.messenger-create-menu button{display:flex;align-items:center;gap:11px;padding:11px;border:0;border-radius:12px;background:transparent;text-align:right;cursor:pointer;color:#29425e}
+.messenger-create-menu button:hover{background:#f3f7fc}
+.messenger-create-menu button>i{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:#edf4ff;color:#367bd0;font-style:normal;font-size:20px}
+.messenger-create-menu button:nth-child(2)>i{background:#eaf8f2;color:#1c9a7e}.messenger-create-menu button:nth-child(3)>i{background:#f2efff;color:#7969c8}
+.messenger-create-menu b,.messenger-create-menu small{display:block}.messenger-create-menu b{font-size:11px}.messenger-create-menu small{font-size:9px;color:#92a0b0;margin-top:4px}
+.messenger-idle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:.7}
+.messenger-idle .idle-mark{width:88px;height:88px;display:grid;place-items:center;border-radius:29px;background:linear-gradient(145deg,#e9f2ff,#e6f8f2);color:#4383c5;font-size:44px;font-weight:900;box-shadow:0 12px 32px #376d9d12}
+.messenger-idle>span{font-size:12px;font-weight:900;color:#8ca0b6;letter-spacing:2px}
+.messenger-modal{display:none;position:fixed;inset:0;z-index:1200;background:#142b4380;backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:18px}
+.messenger-modal.show{display:flex}
+.messenger-modal-card{position:relative;width:min(100%,390px);padding:28px;border-radius:23px;background:#fff;box-shadow:0 25px 80px #10243d40;text-align:center}
+.messenger-modal-close{position:absolute;left:15px;top:12px;border:0;background:#f1f5f9;color:#60758d;width:31px;height:31px;border-radius:10px;font-size:21px;cursor:pointer}
+.messenger-modal-icon{width:54px;height:54px;display:grid;place-items:center;margin:0 auto 13px;border-radius:17px;background:#edf4ff;color:#397bd0;font-size:25px}
+.messenger-modal-card h3{margin:0;color:#213d5a;font-size:18px}.messenger-modal-card p{color:#8798aa;font-size:11px;line-height:1.9;margin:8px 0 18px}
+.messenger-modal-card input{width:100%;padding:13px;border:1px solid #e2eaf2;border-radius:12px;background:#f8fafc;color:#29425e;outline:none;text-align:center;direction:ltr}
+.messenger-modal-card input:focus{border-color:#8bb9e8}
+.messenger-modal-notice{min-height:23px;padding:7px 0;color:#279477;font-size:10px}
+body:not(.light-mode) .chat-sidebar,body:not(.light-mode) .chat-main,body:not(.light-mode) .messenger-create-menu,body:not(.light-mode) .messenger-modal-card{background:#172b44;border-color:#30465f}
+body:not(.light-mode) .messenger-heading h2,body:not(.light-mode) .conversation-item .person-meta b,body:not(.light-mode) .search-result .person-meta b{color:#edf5ff}
+body:not(.light-mode) .messenger-heading small,body:not(.light-mode) .list-caption{color:#9aacc0}
+body:not(.light-mode) .messenger-search input{background:#203650;border-color:#38516d;color:#edf5ff}
+body:not(.light-mode) .conversation-item,body:not(.light-mode) .search-result{border-color:#30465f}
+body:not(.light-mode) .conversation-item:hover,body:not(.light-mode) .conversation-item.selected,body:not(.light-mode) .search-result:hover{background:#203a56}
+body:not(.light-mode) .messenger-create-menu button{color:#edf5ff}
+body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
+@media(max-width:760px){.messenger{height:calc(100dvh - 82px);min-height:0;margin:10px auto;padding:0 10px;grid-template-columns:1fr;gap:0}.chat-sidebar{border-radius:18px}.chat-main{display:none;border-radius:18px}.messenger.mobile-chat-open .chat-sidebar{display:none}.messenger.mobile-chat-open .chat-main{display:flex}.messenger-fab{bottom:17px;left:17px;width:51px;height:51px}.messenger-create-menu{left:13px;bottom:77px}.messenger-idle .idle-mark{width:70px;height:70px}}
+</style>\n</head>
 <body>
 
 <div id="home">
@@ -261,16 +314,20 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
  </header>
  <main class="messenger">
   <aside class="chat-sidebar">
-   <div class="side-heading"><h2>گفت‌وگوها</h2><span class="online">● آنلاین</span></div>
-   <div class="search-wrap"><input id="userSearch" placeholder="جست‌وجوی نام یا نام کاربری..." autocomplete="off"></div>
+   <div class="side-heading messenger-heading"><div><h2>پیام‌ها</h2><small>همهٔ ارتباطاتت در یک‌جا</small></div><span class="online">● آنلاین</span></div>
+   <div class="search-wrap messenger-search"><span class="search-symbol">⌕</span><input id="userSearch" placeholder="جست‌وجوی مخاطب، گروه یا گفت‌وگو..." autocomplete="off"></div>
    <div id="searchResults" class="search-results"></div>
-   <div class="list-caption">گفت‌وگوهای اخیر</div>
-   <div id="conversationList" class="conversation-list"><div class="empty-state">در حال دریافت گفتگوها...</div></div>
-   <div class="contacts-side-heading"><b>مخاطبان</b><button type="button" class="add-contact-plus" onclick="openContacts(true)" title="افزودن مخاطب" aria-label="افزودن مخاطب">＋</button></div>
-   <div id="sidebarContacts" class="sidebar-contacts"><div class="empty-state">در حال بارگذاری مخاطبان...</div></div>
+   <div class="list-caption">گفت‌وگوها و مخاطبین</div>
+   <div id="conversationList" class="conversation-list"><div class="empty-state">در حال دریافت پیام‌ها...</div></div>
+   <button type="button" class="messenger-fab" id="messengerFab" aria-label="ایجاد مورد جدید">＋</button>
+   <div class="messenger-create-menu" id="messengerCreateMenu">
+    <button type="button" data-create="contact"><i>♙</i><span><b>مخاطب جدید</b><small>افزودن با شناسه کاربری</small></span></button>
+    <button type="button" data-create="group"><i>♧</i><span><b>گروه جدید</b><small>ساخت فضای گفت‌وگوی گروهی</small></span></button>
+    <button type="button" data-create="channel"><i>◉</i><span><b>کانال جدید</b><small>انتشار پیام برای دنبال‌کنندگان</small></span></button>
+   </div>
   </aside>
   <section class="chat-main">
-   <div id="chatWelcome" class="chat-welcome"><div class="welcome-symbol">✉</div><h2>به پیام‌رسان پیوند خوش آمدی</h2><p>برای شروع، یک کاربر را جست‌وجو کن یا یکی از گفت‌وگوهایت را انتخاب کن.</p></div>
+   <div id="chatWelcome" class="chat-welcome messenger-idle"><div class="idle-mark">پ</div><span>پیوند</span></div>
    <div id="activeChat" class="active-chat" style="display:none">
     <div class="chat-top"><button class="mobile-chat-back" type="button" id="mobileChatBack" aria-label="بازگشت به فهرست گفت‌وگوها">‹</button><div class="chat-top-title"><b id="chatTitle">گفت‌وگو</b><small id="chatSubtitle"></small></div><button class="btn secondary refresh-btn" onclick="loadMessages()">به‌روزرسانی</button></div>
     <div id="messages" class="messages"></div>
@@ -282,6 +339,15 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 </div>
 
 
+<div class="messenger-modal" id="newContactModal" onclick="if(event.target===this)closeNewContact()">
+ <form class="messenger-modal-card" id="newContactForm">
+  <button type="button" class="messenger-modal-close" onclick="closeNewContact()">×</button>
+  <div class="messenger-modal-icon">♙</div><h3>افزودن مخاطب</h3><p>شناسهٔ اختصاصی کاربر را وارد کن تا به فهرستت اضافه شود.</p>
+  <input id="newContactId" inputmode="numeric" placeholder="شناسهٔ کاربر" required>
+  <div id="newContactNotice" class="messenger-modal-notice" aria-live="polite"></div>
+  <button type="submit" class="btn primary full" id="newContactSubmit">افزودن مخاطب</button>
+ </form>
+</div>
 <div class="profile-overlay" id="profileOverlay" onclick="if(event.target===this)closeProfilePanels()">
  <section class="profile-panel" role="dialog" aria-modal="true" aria-labelledby="profilePanelTitle">
   <div class="panel-head"><div><small>حساب کاربری پیوند</small><h2 id="profilePanelTitle">پروفایل من</h2></div><button class="panel-close" onclick="closeProfilePanels()">×</button></div>
@@ -504,22 +570,31 @@ function safeTime(value){
  return isNaN(d.getTime())?"":d.toLocaleString("fa-IR",{hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"});
 }
 async function loadConversations(){
+ const box=$("conversationList");box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
  try{
-  const data=await getApi("/api/conversations");
-  const box=$("conversationList");box.textContent="";
-  if(!data.conversations.length){box.innerHTML='<div class="empty-state">هنوز گفت‌وگویی نداری.<br>از قسمت جست‌وجو یک نفر را پیدا کن.</div>';return}
-  data.conversations.forEach(c=>{
-   const item=document.createElement("div");
-   item.className="conversation-item"+(Number(c.id)===activeConversationId?" selected":"");
-   const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=initials(c.otherName||c.title||"گفت‌وگو");
+  const [chatData,contactData]=await Promise.all([getApi("/api/conversations"),getApi("/api/contacts")]);
+  const conversations=chatData.conversations||[],contacts=contactData.contacts||[];
+  const byUsername=new Map(conversations.filter(c=>c.otherUsername).map(c=>[c.otherUsername.toLowerCase(),c]));
+  const rows=[...conversations.map(c=>({kind:"conversation",data:c,sort:c.lastAt||c.createdAt||""}))];
+  contacts.forEach(c=>{if(!byUsername.has(String(c.username).toLowerCase()))rows.push({kind:"contact",data:c,sort:""})});
+  rows.sort((a,b)=>String(b.sort).localeCompare(String(a.sort)));
+  box.textContent="";
+  if(!rows.length){box.innerHTML='<div class="empty-state">هنوز گفت‌وگو یا مخاطبی نداری.<br>برای شروع، روی + بزن.</div>';return}
+  rows.forEach(row=>{
+   const d=row.data,item=document.createElement("div");item.className="conversation-item"+(row.kind==="conversation"&&Number(d.id)===activeConversationId?" selected":"");
+   const title=row.kind==="conversation"?(d.otherName||d.title||"گفت‌وگو"):d.fullName;
+   const username=row.kind==="conversation"?(d.otherUsername||""):d.username;
+   const avatar=document.createElement("div");avatar.className="avatar";
+   if(row.kind==="contact"&&d.avatarData){const img=document.createElement("img");img.src=d.avatarData;img.alt="";img.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:16px";avatar.textContent="";avatar.append(img)}else avatar.textContent=initials(title);
    const meta=document.createElement("div");meta.className="person-meta";
-   const name=document.createElement("b");name.textContent=c.otherName||c.title||"گفت‌وگوی خصوصی";
-   const preview=document.createElement("small");preview.textContent=c.lastMessage||"هنوز پیامی ارسال نشده";
+   const name=document.createElement("b");name.textContent=title;
+   const preview=document.createElement("small");preview.textContent=row.kind==="conversation"?(d.lastMessage||"هنوز پیامی ارسال نشده"):"@"+username;
    meta.append(name,preview);item.append(avatar,meta);
-   item.addEventListener("click",()=>openConversation(c.id,c.otherName||c.otherUsername||"گفت‌وگو",c.otherUsername||""));
+   if(row.kind==="conversation"&&d.type&&d.type!=="direct"){const type=document.createElement("span");type.className="conversation-type";type.textContent=d.type==="group"?"گروه":"کانال";item.append(type)}
+   item.addEventListener("click",()=>row.kind==="conversation"?openConversation(d.id,title,username):startConversation(username,title));
    box.append(item);
   });
- }catch(e){$("conversationList").textContent=e.message}
+ }catch(e){box.textContent=e.message}
 }
 $("userSearch").addEventListener("input",()=>{
  clearTimeout(searchTimer);
@@ -707,21 +782,16 @@ $("addContactForm").addEventListener("submit",async e=>{
  }catch(err){note.textContent=err.message;note.className="panel-notice error"}
 });
 async function loadContacts(){
- const box=$("savedContacts"),side=$("sidebarContacts");box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';if(side)side.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
+ const box=$("savedContacts");if(!box)return;box.innerHTML='<div class="empty-state">در حال بارگذاری...</div>';
  try{
-  const data=await getApi("/api/contacts");box.textContent="";if(side)side.textContent="";
-  if(!data.contacts.length){box.innerHTML='<div class="empty-state">هنوز مخاطبی اضافه نکرده‌ای.</div>';if(side)side.innerHTML='<div class="empty-state">مخاطبی نیست</div>';return}
+  const data=await getApi("/api/contacts");box.textContent="";
+  if(!data.contacts.length){box.innerHTML='<div class="empty-state">هنوز مخاطبی اضافه نکرده‌ای.</div>';return}
   data.contacts.forEach(c=>{
-   if(side){const si=document.createElement("div");si.className="sidebar-contact";const sa=document.createElement("div");sa.className="avatar";sa.textContent=initials(c.fullName);const sn=document.createElement("b");sn.textContent=c.fullName;si.append(sa,sn);si.addEventListener("click",()=>startConversation(c.username,c.fullName));side.append(si)}
-
    const row=document.createElement("div");row.className="saved-contact";
-   const av=document.createElement("div");av.className="avatar";
-   if(c.avatarData){const img=document.createElement("img");img.src=c.avatarData;img.alt="";img.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:14px";av.textContent="";av.append(img)}
-   else av.textContent=initials(c.fullName);
+   const av=document.createElement("div");av.className="avatar";av.textContent=initials(c.fullName);
    const meta=document.createElement("div");meta.className="person-meta";
    const name=document.createElement("b");name.textContent=c.fullName;
-   const sub=document.createElement("small");sub.textContent="@"+c.username+" · ID: "+c.id;
-   meta.append(name,sub);
+   const sub=document.createElement("small");sub.textContent="@"+c.username+" · ID: "+c.id;meta.append(name,sub);
    const actions=document.createElement("div");actions.className="contact-actions";
    const chat=document.createElement("button");chat.textContent="پیام";chat.addEventListener("click",async()=>{closeProfilePanels();await startConversation(c.username,c.fullName)});
    const remove=document.createElement("button");remove.textContent="حذف";remove.addEventListener("click",()=>removeContact(c.id));
@@ -735,7 +805,24 @@ async function removeContact(id){
  catch(e){$("contactsNotice").textContent=e.message;$("contactsNotice").className="panel-notice error"}
 }
 
-document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
+function closeNewContact(){$("newContactModal").classList.remove("show");$("newContactNotice").textContent="";}
+function openNewContact(){$("messengerCreateMenu").classList.remove("show");$("newContactModal").classList.add("show");$("newContactId").focus();}
+$("messengerFab").addEventListener("click",()=> $("messengerCreateMenu").classList.toggle("show"));
+document.addEventListener("click",e=>{if(!e.target.closest("#messengerFab")&&!e.target.closest("#messengerCreateMenu"))$("messengerCreateMenu")?.classList.remove("show")});
+$("messengerCreateMenu").addEventListener("click",e=>{
+ const action=e.target.closest("[data-create]")?.dataset.create;if(!action)return;
+ $("messengerCreateMenu").classList.remove("show");
+ if(action==="contact"){openNewContact();return}
+ if(action==="group"){if(typeof go==="function")go("groups");else alert("بخش گروه‌ها در دسترس نیست.");return}
+ if(action==="channel"){alert("ساخت کانال هنوز در نسخهٔ فعلی سمت سرور فعال نشده است.");}
+});
+$("newContactForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=$("newContactSubmit"),note=$("newContactNotice");btn.disabled=true;btn.textContent="در حال افزودن...";note.textContent="";
+ try{const result=await api("contacts",{userId:$("newContactId").value.trim()});note.textContent=result.message||"مخاطب اضافه شد."; $("newContactId").value="";await loadConversations();setTimeout(closeNewContact,650)}
+ catch(err){note.textContent=err.message;note.style.color="#c65b5b"}
+ finally{btn.disabled=false;btn.textContent="افزودن مخاطب"}
+});
+\ndocument.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
   <script src="/portal.js?v=15"></script>
