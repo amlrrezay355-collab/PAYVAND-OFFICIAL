@@ -766,18 +766,20 @@ async function handleApi(request, env) {
     if (!other) return json({success:false,message:"کاربری با این نام پیدا نشد."},404);
     if (other.id===me.id) return json({success:false,message:"نمی‌توانی با خودت گفت‌وگو بسازی."},400);
     const directKey=[me.id,other.id].sort((a,b)=>a-b).join(":");
-    let conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=?").bind(directKey).first();
+    let conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
     if (!conv) {
-      const created=await env.DB.prepare("INSERT OR IGNORE INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
-      conv=await env.DB.prepare("SELECT id FROM conversations WHERE direct_key=?").bind(directKey).first();
-      if (conv) {
-        await env.DB.batch([
-          env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(conv.id,me.id),
-          env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(conv.id,other.id)
-        ]);
-      }
+      await env.DB.prepare("INSERT OR IGNORE INTO conversations(type,direct_key,created_by) VALUES('direct',?,?)").bind(directKey,me.id).run();
+      conv=await env.DB.prepare("SELECT rowid AS id FROM conversations WHERE direct_key=? ORDER BY rowid LIMIT 1").bind(directKey).first();
     }
-    return json({success:true,conversationId:conv.id,other:{fullName:other.fullName,username:other.username}});
+    if (!conv || !Number.isSafeInteger(Number(conv.id)) || Number(conv.id)<1) {
+      throw new Error("CONVERSATION_CREATE_FAILED");
+    }
+    // Always repair membership, including conversations created by an earlier request.
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),me.id),
+      env.DB.prepare("INSERT OR IGNORE INTO conversation_members(conversation_id,user_id) VALUES(?,?)").bind(Number(conv.id),other.id)
+    ]);
+    return json({success:true,conversationId:Number(conv.id),other:{fullName:other.fullName,username:other.username}});
   }
 
   // CHAT: fetch messages (membership checked)
