@@ -2,7 +2,7 @@
 "use strict";
 const $p=id=>document.getElementById(id);
 let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null,homeProgressTimer=null,activeJitsi=null,jitsiLoader=null,recordingActive=false;
-const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
+const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",owner:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],["channels","broadcast","کانال‌ها"],
  ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
@@ -26,7 +26,7 @@ const iconSvg=(name,size=22)=>"<svg class='pv-icon-art' width='"+size+"' height=
 Object.assign(iconPaths,{"mic":"<rect x='9' y='2' width='6' height='12' rx='3'/><path d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8'/>","camera":"<rect x='3' y='6' width='13' height='12' rx='2'/><path d='m16 10 5-3v10l-5-3z'/>","screen":"<rect x='3' y='4' width='18' height='13' rx='2'/><path d='M8 21h8m-4-4v4m-3-9 3-3 3 3'/>","hand":"<path d='M8 12V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v9-6a2 2 0 0 1 4 0v9c0 5-3 8-8 8h-1c-3 0-5-2-7-5l-2-3a2 2 0 0 1 3-2l3 3'/>","chat":"<path d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8z'/><path d='M8 10h8m-8 4h5'/>","board":"<rect x='3' y='3' width='18' height='14' rx='2'/><path d='M8 21h8m-4-4v4M7 8h10M7 12h6'/>","record":"<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='3' fill='currentColor' stroke='none'/>","participants":"<circle cx='9' cy='8' r='3'/><path d='M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1'/>","end":"<path d='M4 15a13 13 0 0 1 16 0l-2 4-4-2v-2a5 5 0 0 0-4 0v2l-4 2z'/>","phoneOff":"<path d='M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1M5.2 14.8A19.8 19.8 0 0 1 2.1 6.2 2 2 0 0 1 4.1 4h3a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 1.7L7.2 12a16 16 0 0 0 4.8 4.8l1.8-1.8a2 2 0 0 1 1.7-.6l2.8.5M3 3l18 18'/>"});
 Object.assign(iconPaths,{"clipboard":"<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4.5h6a1.5 1.5 0 0 0-3-1.5h0A1.5 1.5 0 0 0 9 4.5Z'/><path d='M8 11h8M8 15h8'/>","video":"<rect x='3' y='6' width='13' height='12' rx='2'/><path d='m16 10 5-3v10l-5-3z'/>","clock":"<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>","chart":"<path d='M3 3v18h18'/><rect x='7' y='12' width='3' height='6' rx='1'/><rect x='13' y='8' width='3' height='10' rx='1'/><rect x='19' y='5' width='2' height='13' rx='1'/>","user":"<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>","shield":"<path d='M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z'/><path d='m9 12 2 2 4-4'/>","search":"<circle cx='10.8' cy='10.8' r='6.8'/><path d='m16 16 5 5'/>","plus":"<path d='M12 5v14M5 12h14'/>","send":"<path d='m22 2-7 20-4-9-9-4Z'/><path d='M22 2 11 13'/>","edit":"<path d='M12 20h9'/><path d='M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z'/>","trash":"<path d='M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6'/><path d='M10 11v5m4-5v5'/>","download":"<path d='M12 3v12m-5-5 5 5 5-5'/><path d='M4 19v2h16v-2'/>","upload":"<path d='M12 16V4m-5 5 5-5 5 5'/><path d='M4 18v3h16v-3'/>","more":"<circle cx='5' cy='12' r='1'/><circle cx='12' cy='12' r='1'/><circle cx='19' cy='12' r='1'/>"});
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const manager=()=>["admin","creator"].includes(String(portalUser?.role||"").toLowerCase());
+const manager=()=>["admin","creator","owner"].includes(String(portalUser?.role||"").toLowerCase());
 const teacher=()=>manager()||portalUser?.role==="teacher";
 async function request(path,method="GET",body){
  const res=await fetch("/api/platform/"+path,{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
@@ -72,7 +72,7 @@ function drawNav(){
  toggle.classList.toggle("is-collapsed",collapsed);
  nav.forEach(([key,icon,title])=>{
   if(key==="admin"&&!manager())return;
-  if(key==="creator"&&String(portalUser?.role||"").toLowerCase()!=="creator")return;
+  if(key==="creator"&&!["creator","owner"].includes(String(portalUser?.role||"").toLowerCase()))return;
   const b=document.createElement("button");b.className="portal-nav-btn"+(portalPage===key?" active":"");b.type="button";
   b.innerHTML='<span class="portal-nav-icon">'+iconSvg(icon)+'</span><span class="portal-nav-label">'+title+'</span>';
   b.addEventListener("click",()=>go(key));navEl.append(b);
@@ -153,7 +153,7 @@ async function render(key){
    const pair=await Promise.all([request("announcements"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];
    title="اعلان‌ها و اطلاعیه‌ها";desc="اطلاع‌رسانی رسمی پیوند";
    if(teacher()){
-    const audienceUi=portalUser.role==="creator"?'<label>محدوده اعلان<select id="annAudience"><option value="all">سراسری · همه کاربران</option><option value="class">فقط یک کلاس</option></select></label>':'<input id="annAudience" type="hidden" value="class">';
+    const audienceUi=["creator","owner"].includes(String(portalUser.role||"").toLowerCase())?'<label>محدوده اعلان<select id="annAudience"><option value="all">سراسری · همه کاربران</option><option value="class">فقط یک کلاس</option></select></label>':'<input id="annAudience" type="hidden" value="class">';
     content+='<div class="portal-form">'+field("عنوان اعلان","annTitle","عنوان مهم")+textArea("متن اعلان","annBody","پیام را واضح و کامل بنویس")+audienceUi+'<label id="annClassWrap">کلاس<select id="annClass">'+portalClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label><div class="wide">'+button("انتشار اعلان","publishAnnBtn")+'</div><p class="portal-muted">اعلان سراسری فقط توسط سازنده منتشر می‌شود.</p></div>';
    }
    const items=d.announcements||[];content+='<div class="portal-list">'+(items.length?items.map(a=>'<article class="portal-card announcement-card '+(a.isRead?"is-read":"is-unread")+'"><div class="announcement-top"><span class="portal-chip">'+(a.audience==="all"?"اعلان سراسری":"اعلان کلاسی")+'</span><span class="portal-muted">'+(a.isRead?"خوانده‌شده":"جدید")+'</span></div><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small>'+(a.isRead?"":'<div class="portal-actions"><button class="btn secondary" data-read-announcement="'+a.id+'">علامت‌گذاری به‌عنوان خوانده‌شده</button></div>')+'</article>').join(""):empty("اعلانی وجود ندارد."))+'</div>';
@@ -190,7 +190,7 @@ async function render(key){
    if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","مثلاً پایه هفتم / ریاضی")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
    const items=d.items||[];content+='<h3>سایر منابع آموزشی</h3><div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("هنوز منبع دیگری اضافه نشده است."))+'</div>';
   }else if(key==="creator"){
-   if(String(portalUser?.role||"").toLowerCase()!=="creator"){await go("home");return}
+   if(!["creator","owner"].includes(String(portalUser?.role||"").toLowerCase())){await go("home");return}
    const pair=await Promise.all([request("overview"),request("users")]);
    const stats=pair[0].stats||{},users=pair[1].users||[];
    title="پنل اختصاصی سازنده";desc="مرکز کنترل و مدیریت کل پیام‌رسان پیوند";
@@ -200,7 +200,7 @@ async function render(key){
   }else if(key==="admin"){
    if(!manager()){await go("home");return}
    const d=await request("users");title="مدیریت کاربران";desc="مدیریت نقش‌ها و دسترسی‌ها";
-   content='<div class="portal-card"><h3>تعریف نقش‌ها و سطح دسترسی</h3><p><b>سازنده:</b> بالاترین دسترسی؛ مدیریت مدیران و همه تنظیمات اصلی.</p><p><b>مدیر:</b> مدیریت کاربران عادی، کلاس‌ها و نمایندگان؛ بدون امکان تغییر سازنده یا تعیین مدیر دیگر.</p><p><b>معلم:</b> مدیریت کلاس‌های خودش، تکالیف، آزمون‌ها، برنامه و منابع آموزشی.</p><p><b>نماینده:</b> فقط در کلاس‌هایی که منصوب شده، امکان ثبت یا ویرایش تکلیف روزانه دارد.</p><p><b>دانش‌آموز:</b> عضویت در کلاس و گروه، گفت‌وگو، دیدن تکالیف و ثبت پاسخ.</p><p class="portal-muted">نماینده از بخش «کلاس‌های من» و با انتخاب یکی از اعضای همان کلاس تعیین می‌شود.</p></div><div class="portal-list">'+(d.users||[]).map(u=>'<article class="portal-card"><h3>'+esc(u.fullName)+' · #'+u.id+'</h3><p>@'+esc(u.username)+' · نقش فعلی: '+esc(labels[u.role]||u.role)+'</p><div class="portal-inline"><select id="role-'+u.id+'" '+(u.role==="representative"?"disabled":"")+'><option value="student" '+(u.role==="student"?"selected":"")+'>دانش‌آموز</option><option value="teacher" '+(u.role==="teacher"?"selected":"")+'>معلم</option><option value="admin" '+(u.role==="admin"?"selected":"")+' '+(portalUser.role==="creator"?"":"disabled")+'>مدیر</option>'+(u.role==="representative"?'<option value="representative" selected disabled>نماینده کلاس</option>':"")+'</select><button class="btn secondary" data-role-user="'+u.id+'" '+(u.role==="representative"?"disabled":"")+'>ذخیره نقش</button></div></article>').join("")+'</div>';
+   content='<div class="portal-card"><h3>تعریف نقش‌ها و سطح دسترسی</h3><p><b>سازنده:</b> بالاترین دسترسی؛ مدیریت مدیران و همه تنظیمات اصلی.</p><p><b>مدیر:</b> مدیریت کاربران عادی، کلاس‌ها و نمایندگان؛ بدون امکان تغییر سازنده یا تعیین مدیر دیگر.</p><p><b>معلم:</b> مدیریت کلاس‌های خودش، تکالیف، آزمون‌ها، برنامه و منابع آموزشی.</p><p><b>نماینده:</b> فقط در کلاس‌هایی که منصوب شده، امکان ثبت یا ویرایش تکلیف روزانه دارد.</p><p><b>دانش‌آموز:</b> عضویت در کلاس و گروه، گفت‌وگو، دیدن تکالیف و ثبت پاسخ.</p><p class="portal-muted">نماینده از بخش «کلاس‌های من» و با انتخاب یکی از اعضای همان کلاس تعیین می‌شود.</p></div><div class="portal-list">'+(d.users||[]).map(u=>'<article class="portal-card"><h3>'+esc(u.fullName)+' · #'+u.id+'</h3><p>@'+esc(u.username)+' · نقش فعلی: '+esc(labels[u.role]||u.role)+'</p><div class="portal-inline"><select id="role-'+u.id+'" '+(u.role==="representative"?"disabled":"")+'><option value="student" '+(u.role==="student"?"selected":"")+'>دانش‌آموز</option><option value="teacher" '+(u.role==="teacher"?"selected":"")+'>معلم</option><option value="admin" '+(u.role==="admin"?"selected":"")+' '+(["creator","owner"].includes(String(portalUser.role||"").toLowerCase())?"":"disabled")+'>مدیر</option>'+(u.role==="representative"?'<option value="representative" selected disabled>نماینده کلاس</option>':"")+'</select><button class="btn secondary" data-role-user="'+u.id+'" '+(u.role==="representative"?"disabled":"")+'>ذخیره نقش</button></div></article>').join("")+'</div>';
   }
   const homeArea=page(title,desc,content);
   if(key==="home")homeArea.classList.add("pv-home-page");
@@ -314,7 +314,7 @@ async function mount(user){
   }catch(err){alert("فعال‌سازی حساب سازنده انجام نشد: "+(err?.message||"خطای نامشخص")+". لطفاً این پیام را برای پشتیبانی ارسال کن.");}
  }
  portalUser=user;shell();drawNav();bindActions();
- await go(String(user?.role||"").toLowerCase()==="creator"?"creator":"home");
+ await go(["creator","owner"].includes(String(user?.role||"").toLowerCase())?"creator":"home");
 }
 const oldShow=window.showDashboard;
 if(typeof oldShow==="function"){window.showDashboard=function(user){oldShow(user);mount(user)}}
