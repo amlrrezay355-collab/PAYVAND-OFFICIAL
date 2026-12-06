@@ -4,7 +4,7 @@ const $p=id=>document.getElementById(id);
 let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
- ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["classes","class","کلاس‌های من"],["groups","users","گروه‌ها"],
+ ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],
  ["announcements","bell","اطلاعیه‌ها"],["assignments","task","تکالیف"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
 ];
 const iconPaths={
