@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
-let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null;
+let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],
@@ -82,13 +82,14 @@ async function render(key){
  try{
   let title="",desc="",content="";
   if(key==="home"){
-   const d=await request("overview"),s=d.stats||{};
-   title="سلام، "+(portalUser.fullName||portalUser.username);desc="نقش شما: "+(labels[portalUser.role]||portalUser.role);
-   content='<div class="portal-grid">'+[["کلاس‌ها",s.classes||0],["تکالیف",s.assignments||0],["اطلاعیه‌ها",s.announcements||0],["منابع کتابخانه",s.library||0]].map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>';
-   content+='<div class="portal-card"><h3>به پیوند خوش آمدی</h3><p>محیط یکپارچه ارتباط و آموزش؛ از نوار کناری بخش موردنظر را باز کن.</p></div><h3>آخرین اطلاعیه‌ها</h3><div class="portal-list">';
-   const posts=d.announcements||[];
-   content+=posts.length?posts.map(a=>'<article class="portal-card"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body)+'</p><small class="portal-muted">'+esc(a.authorName)+' · '+esc(a.createdAt)+'</small></article>').join(""):empty("هنوز اطلاعیه‌ای منتشر نشده است.");
-   content+='</div>';
+   if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}
+   const d=await request("overview"),s=d.stats||{},posts=d.announcements||[];
+   title="سلام، "+(portalUser.fullName||portalUser.username);desc="به فضای یادگیری و ارتباط پیوند خوش آمدی · "+(labels[portalUser.role]||portalUser.role);
+   const slides=[["کلاس مجازی؛ نزدیک‌تر از همیشه","در فضای کلاس آنلاین با معلم و هم‌کلاسی‌ها همراه شو و تجربه یادگیری را ادامه بده.","رفتن به کلاس مجازی","virtualClass","video","blue","آموزش زنده"],["گفت‌وگوهایت را در پیوند ادامه بده","برای ارتباط خصوصی و گروهی، پیام‌رسان پیوند را باز کن و در جریان گفتگوهای مدرسه باش.","باز کردن پیام‌رسان","messages","message","teal","ارتباط آسان"],["تکلیف‌ها و برنامه مدرسه یک‌جا","تکلیف روزانه، برنامه هفتگی و منابع آموزشی را از داشبورد خودت دنبال کن.","مشاهده تکلیف روزانه","dailyTasks","clipboard","violet","مسیر یادگیری"]];
+   content+='<section class="pv-home-carousel"><div class="pv-home-slides">'+slides.map((x,i)=>'<article class="pv-home-slide tone-'+x[5]+' '+(i===0?'active':'')+'" data-home-slide="'+i+'"><div class="pv-home-copy"><span class="pv-home-eyebrow">'+x[6]+'</span><h2>'+x[0]+'</h2><p>'+x[1]+'</p><button class="pv-home-cta" type="button" data-go="'+x[3]+'">'+x[2]+' ←</button></div><div class="pv-home-art"><div class="pv-home-art-circle"></div><div class="pv-home-art-icon">'+iconSvg(x[4],72)+'</div><span class="pv-home-float">'+iconSvg("spark",22)+'</span></div></article>').join("")+'</div><div class="pv-home-controls">'+slides.map((x,i)=>'<button type="button" class="pv-home-dot '+(i===0?'active':'')+'" data-home-dot="'+i+'" aria-label="اسلاید '+(i+1)+'"></button>').join("")+'<span class="pv-home-progress"><i id="pvHomeProgress"></i></span><b id="pvHomeCount">۰۱ / ۰۳</b><button type="button" id="pvHomePause" aria-label="توقف اسلایدها">Ⅱ</button></div></section>';
+   content+='<section class="pv-home-section"><div class="pv-home-heading"><div><small>نمای کلی</small><h2>وضعیت فضای آموزشی تو</h2></div><span>● به‌روز از سامانه</span></div><div class="pv-home-stats">'+[['users',s.classes||0,"کلاس‌های من","groups"],['clipboard',s.assignments||0,"تکالیف","dailyTasks"],['bell',s.announcements||0,"اطلاعیه‌ها","announcements"],['book',s.library||0,"منابع آموزشی","library"]].map((x,i)=>'<button class="pv-home-stat" data-go="'+x[3]+'" type="button"><i class="stat-'+i+'">'+iconSvg(x[0],23)+'</i><span><b>'+x[1]+'</b><strong>'+x[2]+'</strong><small>مشاهده جزئیات</small></span><em>←</em></button>').join("")+'</div></section>';
+   content+='<section class="pv-home-lower"><div class="pv-home-panel"><div class="pv-home-heading"><div><small>دسترسی سریع</small><h2>بخش‌های پرکاربرد</h2></div></div><div class="pv-home-shortcuts">'+[['message','پیام‌رسان','messages'],['users','گروه‌ها','groups'],['video','کلاس مجازی','virtualClass'],['sun','تکلیف روزانه','dailyTasks'],['calendar','برنامه هفتگی','timetable'],['book','کتابخانه','library']].map(x=>'<button type="button" data-go="'+x[2]+'"><i>'+iconSvg(x[0],21)+'</i><b>'+x[1]+'</b><span>←</span></button>').join("")+'</div></div><div class="pv-home-panel"><div class="pv-home-heading"><div><small>تازه‌های مدرسه</small><h2>آخرین اطلاعیه‌ها</h2></div><button type="button" data-go="announcements">همه ←</button></div><div class="pv-home-news">'+(posts.length?posts.slice(0,3).map(a=>'<article><i>'+iconSvg("bell",19)+'</i><div><b>'+esc(a.title)+'</b><p>'+esc(a.body)+'</p><small>'+esc(a.authorName||"مدرسه")+' · '+esc(a.createdAt||"")+'</small></div></article>').join(""):empty("هنوز اطلاعیه‌ای منتشر نشده است."))+'</div></div></section>';
+   content+='<section class="pv-home-footer"><i>'+iconSvg("spark",28)+'</i><div><b>یک روز پربار با پیوند شروع می‌شود</b><p>برنامه هفتگی و تکلیف‌های امروز همیشه در دسترس تو هستند.</p></div><button type="button" data-go="timetable">برنامه امروز ←</button></section>';
   }else if(key==="classes"){
    const d=await request("classes");portalClasses=d.classes||[];
    title="کلاس‌های من";desc="مدیریت کلاس و تعیین نماینده";
@@ -168,7 +169,20 @@ async function render(key){
    const d=await request("users");title="مدیریت کاربران";desc="مدیریت نقش‌ها و دسترسی‌ها";
    content='<div class="portal-card"><h3>تعریف نقش‌ها و سطح دسترسی</h3><p><b>سازنده:</b> بالاترین دسترسی؛ مدیریت مدیران و همه تنظیمات اصلی.</p><p><b>مدیر:</b> مدیریت کاربران عادی، کلاس‌ها و نمایندگان؛ بدون امکان تغییر سازنده یا تعیین مدیر دیگر.</p><p><b>معلم:</b> مدیریت کلاس‌های خودش، تکالیف، آزمون‌ها، برنامه و منابع آموزشی.</p><p><b>نماینده:</b> فقط در کلاس‌هایی که منصوب شده، امکان ثبت یا ویرایش تکلیف روزانه دارد.</p><p><b>دانش‌آموز:</b> عضویت در کلاس و گروه، گفت‌وگو، دیدن تکالیف و ثبت پاسخ.</p><p class="portal-muted">نماینده از بخش «کلاس‌های من» و با انتخاب یکی از اعضای همان کلاس تعیین می‌شود.</p></div><div class="portal-list">'+(d.users||[]).map(u=>'<article class="portal-card"><h3>'+esc(u.fullName)+' · #'+u.id+'</h3><p>@'+esc(u.username)+' · نقش فعلی: '+esc(labels[u.role]||u.role)+'</p><div class="portal-inline"><select id="role-'+u.id+'" '+(u.role==="representative"?"disabled":"")+'><option value="student" '+(u.role==="student"?"selected":"")+'>دانش‌آموز</option><option value="teacher" '+(u.role==="teacher"?"selected":"")+'>معلم</option><option value="admin" '+(u.role==="admin"?"selected":"")+' '+(portalUser.role==="creator"?"":"disabled")+'>مدیر</option>'+(u.role==="representative"?'<option value="representative" selected disabled>نماینده کلاس</option>':"")+'</select><button class="btn secondary" data-role-user="'+u.id+'" '+(u.role==="representative"?"disabled":"")+'>ذخیره نقش</button></div></article>').join("")+'</div>';
   }
-  page(title,desc,content);
+  const homeArea=page(title,desc,content);
+  if(key==="home"){
+   let active=0,paused=false,progressTimer=null;
+   const slides=[...homeArea.querySelectorAll("[data-home-slide]")],dots=[...homeArea.querySelectorAll("[data-home-dot]")],progress=homeArea.querySelector("#pvHomeProgress"),count=homeArea.querySelector("#pvHomeCount"),pauseBtn=homeArea.querySelector("#pvHomePause");
+   const stop=()=>{if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(progressTimer){clearInterval(progressTimer);progressTimer=null}};
+   const show=n=>{active=(n+slides.length)%slides.length;slides.forEach((e,i)=>e.classList.toggle("active",i===active));dots.forEach((e,i)=>e.classList.toggle("active",i===active));if(count)count.textContent=["۰۱","۰۲","۰۳"][active]+" / ۰۳";if(progress)progress.style.width="0%"};
+   const start=()=>{stop();if(paused||document.hidden)return;let elapsed=0;homeSlideTimer=setInterval(()=>{show(active+1);elapsed=0},5000);progressTimer=setInterval(()=>{elapsed=Math.min(5000,elapsed+100);if(progress)progress.style.width=(elapsed/50)+"%"},100)};
+   dots.forEach(e=>e.addEventListener("click",()=>{show(Number(e.dataset.homeDot));start()}));
+   pauseBtn?.addEventListener("click",()=>{paused=!paused;pauseBtn.textContent=paused?"▶":"Ⅱ";if(paused)stop();else start()});
+   homeArea.addEventListener("click",e=>{if(e.target.closest("[data-go]"))stop()});
+   homeArea.addEventListener("pointerenter",stop);homeArea.addEventListener("pointerleave",start);
+   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();else if(portalPage==="home")start()},{once:true});
+   start();
+  }
  }catch(err){page("خطا در بارگذاری","ارتباط با سرور برقرار نشد",empty(err.message));}
 }
 async function showGroupChat(gid){
