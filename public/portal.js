@@ -135,8 +135,9 @@ function mountVirtualClassroom(area){
    localStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:true});
    const streamID="pv_"+(window.crypto?.randomUUID?crypto.randomUUID().replace(/-/g,"").slice(0,16):Math.random().toString(36).slice(2,18));
    await vdo.publish(localStream,{room,streamID,label,password,media:{video:{maxBitrate:900000,frameRate:24},audio:{maxBitrate:64000}}});
+   frame?.querySelector(".pv-meet-placeholder")?.remove();
    makeTile("local_"+streamID,label,localStream,true);
-   controller=await vdo.autoConnect({room,mode:"full",view:{audio:true,video:true},label,password,filter:({streamID:id})=>id!==streamID});
+   controller=await vdo.autoConnect({room,mode:"full",view:{audio:true,video:true},label,password,filter:peer=>peer?.streamID!==streamID});
    roomCode=code;connected=true;
    setStatus("به کلاس پیوند متصل شدی · کد کلاس: "+roomCode);
    const codeInput=area.querySelector("#pvRoomCode");if(codeInput)codeInput.value=roomCode;
