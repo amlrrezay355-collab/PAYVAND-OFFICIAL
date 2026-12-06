@@ -372,7 +372,7 @@ async function mount(user){
    const response=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
    const data=await response.json();
    if(data.success&&data.user)user=data.user;
-  }catch(_){}
+  }catch(err){alert("فعال‌سازی حساب سازنده انجام نشد: "+(err?.message||"خطای نامشخص")+". لطفاً این پیام را برای پشتیبانی ارسال کن.");}
  }
  portalUser=user;shell();drawNav();bindActions();
  await go(String(user?.role||"").toLowerCase()==="creator"?"creator":"home");
