@@ -167,6 +167,7 @@ async function render(key){
   }else if(key==="dailyTasks"){
    const d=await request("daily-tasks");title="تکلیف روزانه";desc="تکلیف مربوط به امروز · تاریخ مدرسه: "+d.dayKey+" · نماینده آن را از روز قبل ثبت می‌کند.";
    const classes=d.classes||[],tasks=d.tasks||[];
+   if(classes.some(c=>Number(c.representativeId)===Number(portalUser.id)))portalUser.role="representative";
    if(classes.length&&(manager()||teacher()||portalUser.role==="representative")){
     content+='<div class="portal-form"><label>کلاس<select id="dailyTaskClass">'+classes.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join("")+'</select></label>'+field("عنوان تکلیف روز آینده","dailyTaskTitle","مثلاً حل تمرین صفحه ۴۲")+textArea("توضیحات و جزئیات","dailyTaskDescription","درس، صفحه و تمرین‌ها را بنویس")+'<div class="wide">'+button("ثبت تکلیف روز آینده","saveDailyTaskBtn")+'</div></div>';
    }
