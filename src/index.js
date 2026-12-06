@@ -967,9 +967,10 @@ async function handleApi(request, env) {
         await env.DB.batch(seeds.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(seedOwner.id,name)));
       }
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
-        u.full_name AS teacherName,c.created_at AS createdAt,EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
+        u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
-        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id).all();
+        WHERE (?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))
+        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id,isPlatformManager(me)?1:0,me.id,me.id).all();
       return json({success:true,classes:(rows.results||[]).map(c=>({...c,joinCode:isPlatformTeacher(me)?c.joinCode:null}))});
     }
 
@@ -999,7 +1000,24 @@ async function handleApi(request, env) {
       const cid=Number(cm[1]),ok=await env.DB.prepare("SELECT 1 FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(cid,me.id,isPlatformManager(me)?1:0).first();
       if(!ok)return json({success:false,message:"دسترسی ندارید."},403);
       const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
-      return json({success:true,members:rows.results||[]});
+      const available=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM users u WHERE u.role IN ('student','representative') AND u.is_active=1 AND (EXISTS(SELECT 1 FROM class_members own WHERE own.class_id=? AND own.user_id=u.id) OR NOT EXISTS(SELECT 1 FROM class_members other WHERE other.user_id=u.id)) ORDER BY u.full_name").bind(cid).all();
+      return json({success:true,members:rows.results||[],availableStudents:available.results||[]});
+    }
+    if(cm&&method==="POST"){
+      if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دانش‌آموزان را به کلاس اختصاص دهد."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const cid=Number(cm[1]),uid=Number(b.userId),action=String(b.action||"add");
+      const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE id=?").bind(cid).first();
+      const student=await env.DB.prepare("SELECT id FROM users WHERE id=? AND role IN ('student','representative') AND is_active=1").bind(uid).first();
+      if(!cls||!student)return json({success:false,message:"کلاس یا حساب دانش‌آموز معتبر نیست."},404);
+      if(action==="add"){
+        await env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(cid,uid).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
+      }else if(action==="remove"){
+        await env.DB.batch([env.DB.prepare("DELETE FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
+      }else return json({success:false,message:"عملیات نامعتبر است."},400);
+      return json({success:true,message:action==="add"?"دانش‌آموز به کلاس اضافه شد.":"دانش‌آموز از کلاس برداشته شد."});
     }
     const cr=path.match(/^\/api\/platform\/classes\/(\d+)\/representative$/);
     if(cr&&method==="PUT"){
