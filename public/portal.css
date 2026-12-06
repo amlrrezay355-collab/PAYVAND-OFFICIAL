@@ -410,3 +410,18 @@ body:not(.light-mode) .pv-home-app>small,body:not(.light-mode) .pv-home-metrics 
 body:not(.light-mode) .pv-home-metrics button{background:#203650;border-color:#38516d;color:#edf5ff}
 body:not(.light-mode) .pv-home-timetable{background:linear-gradient(100deg,#203b59,#1b4142);border-color:#38536c;color:#e5f2ff}
 body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8cc}
+
+
+/* Collapsible right-side application navigation */
+.dash-head .brand{gap:12px}
+.portal-nav-toggle{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border:1px solid #dce5ef;border-radius:13px;background:#f4f8fd;color:#315578;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.portal-nav-toggle:hover{background:#e8f2ff;border-color:#9fc4ee;transform:translateY(-1px)}
+.portal-nav-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+#portalLayout{transition:grid-template-columns .24s ease,gap .24s ease}
+#portalLayout.nav-collapsed{grid-template-columns:minmax(0,1fr)!important;gap:0!important}
+#portalLayout.nav-collapsed #portalNav{display:none!important}
+#portalLayout.nav-collapsed #portalWorkspace{width:100%;max-width:none;grid-column:1/-1}
+#portalLayout.nav-collapsed #portalPageContent{max-width:none}
+#portalLayout.nav-collapsed #portalWorkspace .messenger{max-width:none;width:100%}
+@media(max-width:850px){#portalLayout.nav-collapsed{grid-template-columns:minmax(0,1fr)!important}#portalLayout.nav-collapsed #portalNav{display:none!important}}
+@media(max-width:520px){.portal-nav-toggle{width:38px;height:38px;flex-basis:38px}.dash-head{padding:12px 4%!important}.dash-head .brand{gap:8px}}
