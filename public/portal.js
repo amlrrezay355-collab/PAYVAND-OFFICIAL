@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
-let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null,homeProgressTimer=null;
+let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null,homeProgressTimer=null,activeJitsi=null,jitsiLoader=null,recordingActive=false;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],["channels","broadcast","کانال‌ها"],
@@ -82,6 +82,82 @@ async function go(key){if(key!=="home"){if(homeSlideTimer){clearInterval(homeSli
  $p("portalMessages").style.display="none";await render(key);}
 function page(title,desc,content){const w=$p("portalWorkspace");let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
+
+function loadJitsiApi(){
+ if(window.JitsiMeetExternalAPI)return Promise.resolve();
+ if(jitsiLoader)return jitsiLoader;
+ jitsiLoader=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src="https://meet.jit.si/external_api.js";script.async=true;
+  script.onload=()=>window.JitsiMeetExternalAPI?resolve():reject(new Error("کتابخانه کلاس آنلاین بارگذاری نشد."));
+  script.onerror=()=>reject(new Error("ارتباط با سرویس کلاس آنلاین برقرار نشد."));
+  document.head.appendChild(script);
+ });
+ return jitsiLoader;
+}
+function mountVirtualClassroom(area){
+ const canHost=teacher();
+ area.querySelector("#pvCreateRoom")?.addEventListener("click",async()=>{
+  try{
+   const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);
+   const code=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
+   area.querySelector("#pvRoomCode").value=code;
+   await joinVirtualRoom(area,code);
+  }catch(e){alert(e.message)}
+ });
+ area.querySelector("#pvJoinRoom")?.addEventListener("click",async()=>{
+  const code=String(area.querySelector("#pvRoomCode")?.value||"").trim().toLowerCase().replace(/[^a-z0-9-]/g,"");
+  if(code.length<6){alert("کد کلاس را درست وارد کن.");return;}
+  try{await joinVirtualRoom(area,code)}catch(e){alert(e.message)}
+ });
+ area.querySelector("#pvCopyRoom")?.addEventListener("click",async()=>{
+  const code=area.querySelector("#pvRoomCode")?.value||"";
+  if(!code){alert("ابتدا یک کلاس ایجاد کن.");return}
+  try{await navigator.clipboard.writeText(code);alert("کد کلاس کپی شد؛ آن را فقط برای اعضای کلاس بفرست.")}catch(_){area.querySelector("#pvRoomCode").select();alert("کد را انتخاب و کپی کن.")}
+ });
+ area.querySelectorAll("[data-class-action]").forEach(b=>b.addEventListener("click",()=>{
+  if(!activeJitsi){alert("ابتدا وارد یک کلاس شو.");return}
+  const actions={mic:"toggleAudio",camera:"toggleVideo",screen:"toggleShareScreen",hand:"toggleRaiseHand",chat:"toggleChat",participants:"toggleParticipantsPane",board:"toggleWhiteboard"};
+  if(b.dataset.classAction==="record"){
+   try{
+    if(recordingActive){activeJitsi.executeCommand("stopRecording","local",false);recordingActive=false;b.classList.remove("is-active");b.querySelector("small").textContent="ضبط جلسه"}
+    else{activeJitsi.executeCommand("startRecording",{mode:"local"});b.classList.add("is-active");b.querySelector("small").textContent="توقف ضبط"}
+   }catch(_){alert("ضبط محلی در این نشست یا مرورگر فعال نیست.")}
+   return;
+  }
+  if(b.dataset.classAction==="end"){
+   if(confirm("از کلاس خارج شوی؟")){try{activeJitsi.executeCommand("hangup")}catch(_){}activeJitsi.dispose();activeJitsi=null;recordingActive=false;area.querySelector("#pvMeetFrame").innerHTML='<div class="pv-meet-placeholder"><b>جلسه پایان یافت</b><span>برای ورود دوباره، کد کلاس را وارد کن.</span></div>';area.querySelector("#pvMeetStatus").textContent="خارج‌شده از کلاس"}
+   return;
+  }
+  const cmd=actions[b.dataset.classAction];if(cmd)activeJitsi.executeCommand(cmd);
+ }));
+}
+async function joinVirtualRoom(area,code){
+ if(activeJitsi){try{activeJitsi.dispose()}catch(_){}activeJitsi=null}
+ const status=area.querySelector("#pvMeetStatus"),frame=area.querySelector("#pvMeetFrame");
+ status.textContent="در حال اتصال به کلاس…";frame.innerHTML='<div class="pv-meet-placeholder"><b>در حال آماده‌سازی کلاس</b><span>ممکن است مرورگر اجازهٔ میکروفون و دوربین را بخواهد.</span></div>';
+ await loadJitsiApi();
+ frame.innerHTML="";
+ const room="payvand-school-"+code;
+ activeJitsi=new window.JitsiMeetExternalAPI("meet.jit.si",{
+  roomName:room,parentNode:frame,width:"100%",height:"100%",lang:"fa",
+  userInfo:{displayName:String(portalUser?.fullName||portalUser?.username||"کاربر پیوند").slice(0,80)},
+  configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,prejoinConfig:{enabled:true},disableDeepLinking:true,enableWelcomePage:false,whiteboard:{enabled:true}},
+  interfaceConfigOverwrite:{DEFAULT_LANGUAGE:"fa",SHOW_JITSI_WATERMARK:false,SHOW_WATERMARK_FOR_GUESTS:false,TOOLBAR_BUTTONS:["microphone","camera","desktop","chat","raisehand","tileview","participants-pane","whiteboard","hangup"]}
+ });
+ activeJitsi.addEventListener("videoConferenceJoined",()=>{
+  status.textContent="متصل به کلاس · کد: "+code;
+  try{activeJitsi.executeCommand("subject","کلاس مجازی پیوند")}catch(_){}
+ });
+ activeJitsi.addEventListener("videoConferenceLeft",()=>{status.textContent="از کلاس خارج شدی"});
+ activeJitsi.addEventListener("participantJoined",()=>{status.textContent="کلاس فعال · "+activeJitsi.getNumberOfParticipants()+" نفر"});
+ activeJitsi.addEventListener("participantLeft",()=>{status.textContent="کلاس فعال · "+activeJitsi.getNumberOfParticipants()+" نفر"});
+ activeJitsi.addEventListener("recordingStatusChanged",e=>{
+  recordingActive=!!e.on;
+  const b=area.querySelector('[data-class-action="record"]');if(b){b.classList.toggle("is-active",recordingActive);b.querySelector("small").textContent=recordingActive?"توقف ضبط":"ضبط جلسه"}
+ });
+ activeJitsi.addEventListener("readyToClose",()=>{status.textContent="جلسه بسته شد";activeJitsi=null});
+}
+
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
 function button(label,id){return '<button class="btn primary" id="'+id+'" type="button">'+esc(label)+'</button>'}
@@ -158,9 +234,9 @@ async function render(key){
    if(teacher())content+='<div class="portal-form">'+field("عنوان آزمون","quizTitle","عنوان")+textArea("توضیحات","quizDescription")+field("متن سؤال","quizQuestion","سؤال اول")+field("گزینه‌ها با | جدا شوند","quizOptions","گزینه ۱ | گزینه ۲ | گزینه ۳")+field("شماره گزینه درست (از 1)","quizCorrect","1","number")+'<div class="wide">'+button("ساخت آزمون یک‌سؤالی","createQuizBtn")+'</div></div>';
    const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span><button class="btn secondary" data-quiz="'+q.id+'">شروع آزمون</button></article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
   }else if(key==="virtualClass"){
-   title="کلاس مجازی";desc="فضای برگزاری کلاس زنده و تعاملی پیوند";
-   const tools=[["mic","میکروفون","صدا و مکالمه زنده"],["camera","دوربین","تصویر و حضور تصویری"],["screen","اشتراک صفحه","ارائه محتوای آموزشی"],["participants","شرکت‌کنندگان","فهرست حاضران کلاس"],["chat","گفت‌وگوی کلاسی","پیام‌های متنی کلاس"],["hand","بالا بردن دست","درخواست اجازه صحبت"],["board","تخته هوشمند","نوشتن و حل تمرین"],["record","ضبط جلسه","مرور محتوای تدریس"]];
-   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> محیط کلاس آنلاین</div><div class="pv-classroom-heading"><div><h2>یادگیری، نزدیک‌تر از همیشه</h2><p>کلاس زنده، ارائه درس و تعامل معلم و دانش‌آموز در یک فضای یکپارچه</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-classroom-stage"><div class="pv-stage-symbol">'+iconSvg("video",54)+'</div><strong>اتاق کلاس مجازی</strong><span>زیرساخت تماس تصویری هنوز متصل نشده است</span><small>این صفحه پیش‌نمایش محیط و ابزارهای کلاس آنلاین است.</small></div><div class="pv-classroom-toolbar">'+[['mic','میکروفون'],['camera','دوربین'],['screen','اشتراک صفحه'],['hand','درخواست صحبت'],['chat','گفت‌وگو'],['phoneOff','پایان جلسه']].map(x=>'<div class="pv-tool-button"><span>'+iconSvg(x[0],22)+'</span><small>'+x[1]+'</small></div>').join("")+'</div></div><div class="pv-classroom-section-head"><div><h3>ابزارهای کلاس مجازی</h3><p>آیکون‌ها و ابزارهای اصلی محیط آموزشی</p></div><span class="pv-coming-soon">در حال آماده‌سازی</span></div><div class="pv-classroom-tools">'+tools.map((x,i)=>'<article class="pv-classroom-tool"><div class="pv-classroom-tool-icon tone-'+(i%4)+'">'+iconSvg(x[0],25)+'</div><div><b>'+x[1]+'</b><small>'+x[2]+'</small></div></article>').join("")+'</div></section>';
+   title="کلاس مجازی";desc="کلاس زنده و تعاملی با صدا، تصویر و ابزارهای آموزشی";
+   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>یادگیری، نزدیک‌تر از همیشه</h2><p>یک کلاس ایجاد کن یا با کد دریافتی وارد جلسه شو.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-entry"><label>کد کلاس<input id="pvRoomCode" autocomplete="off" placeholder="کد کلاس را وارد کن"></label><div class="pv-room-actions">'+(canHost?'<button type="button" class="btn primary" id="pvCreateRoom">ایجاد کلاس جدید</button>':'')+'<button type="button" class="btn secondary" id="pvJoinRoom">ورود به کلاس</button><button type="button" class="btn secondary" id="pvCopyRoom">کپی کد</button></div><small>برای کلاس جدید، معلم یا مدیر باید اتاق را ایجاد کند و کد را به دانش‌آموزان بدهد.</small></div><div class="pv-classroom-stage" id="pvMeetFrame"><div class="pv-meet-placeholder"><div class="pv-stage-symbol">'+iconSvg("video",54)+'</div><strong>اتاق کلاس مجازی</strong><span>پس از ایجاد یا ورود، تصویر زندهٔ کلاس اینجا نمایش داده می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">هنوز وارد جلسه نشده‌ای</div><div class="pv-classroom-toolbar">'+[['mic','میکروفون'],['camera','دوربین'],['screen','اشتراک صفحه'],['hand','بالا بردن دست'],['chat','گفت‌وگو'],['participants','شرکت‌کنندگان'],['board','تخته هوشمند'],['record','ضبط جلسه'],['end','خروج از کلاس']].map(x=>'<button type="button" class="pv-tool-button" data-class-action="'+x[0]+'"><span>'+iconSvg(x[0],22)+'</span><small>'+x[1]+'</small></button>').join("")+'</div></div><div class="pv-classroom-section-head"><div><h3>ابزارهای کلاس</h3><p>برای استفاده، ابتدا وارد یک جلسه شو.</p></div><span class="pv-coming-soon">اتصال زنده</span></div><p class="pv-classroom-note">با ورود به کلاس، سرویس جلسهٔ Jitsi در یک قاب داخل پیوند باز می‌شود. دسترسی میکروفون، دوربین و اشتراک صفحه فقط با اجازهٔ مرورگر فعال می‌شود. ضبط محلی به پشتیبانی مرورگر و سرویس بستگی دارد.</p></section>';
+   const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
   }else if(key==="timetable"){
    const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
    title="برنامه هفتگی";desc="زمان‌بندی کلاس‌ها";
