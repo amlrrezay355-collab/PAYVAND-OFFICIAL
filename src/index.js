@@ -288,13 +288,15 @@ async function ensurePlatformTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_group_admins(group_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(group_id,user_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_channel_admins(channel_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(channel_id,user_id))")
   ]);
-  const additions={school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
+  const additions={school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
   for(const [table,cols] of Object.entries(additions)){const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();const names=new Set((info.results||[]).map(x=>x.name));for(const [col,def] of Object.entries(cols)){if(!names.has(col))await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+col+" "+def).run();}}
   const defaultClassOwner=await env.DB.prepare("SELECT id FROM users ORDER BY CASE WHEN role IN ('creator','owner') THEN 0 WHEN role IN ('admin','school_admin') THEN 1 WHEN role='teacher' THEN 2 ELSE 3 END,id LIMIT 1").first();
   if(defaultClassOwner){
     const defaults=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
     await env.DB.batch(defaults.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,defaultClassOwner.id,defaultClassOwner.id,name)));
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(defaultClassOwner.id,name)));
+    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,?, ?,c.id FROM school_classes c WHERE c.name=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind("گروه گفت‌وگوی رسمی کلاس",defaultClassOwner.id,name)));
+    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN school_classes c ON c.id=g.class_id JOIN class_members m ON m.class_id=c.id WHERE c.name=?").bind(name)));
   }
     platformSchemaReady = true;
 }
@@ -574,6 +576,8 @@ async function handleApi(request, env) {
       .map(x => x.toString(16).padStart(2, "0"))
       .join("");
 
+    await ensurePlatformTables(env);
+    const representative=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=? LIMIT 1").bind(user.id).first();
     const tokenHash = await sha256(token);
 
     const expiresAt = new Date(
@@ -614,21 +618,20 @@ async function handleApi(request, env) {
     const user = await getUser(request, env);
 
     if (!user) {
-    await ensurePlatformTables(env);
-    const representative=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=? LIMIT 1").bind(user.id).first();
       return json({
         success: false,
         message: "وارد حساب نشده‌ای."
       }, 401);
     }
-
+    await ensurePlatformTables(env);
+    const representative=await env.DB.prepare("SELECT 1 FROM class_representatives WHERE user_id=? LIMIT 1").bind(user.id).first();
     return json({
       success: true,
       user: {
         id: user.id,
         fullName: user.full_name,
         username: user.username,
-        role: user.role,
+        role: representative ? "representative" : user.role,
         schoolId: user.school_id
       }
     });
