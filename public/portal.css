@@ -281,3 +281,16 @@ body:not(.light-mode) .field input,body:not(.light-mode) .profile-form input,bod
 @media(max-width:520px){#home .nav{height:66px;padding:0 5%}#home .hero{padding:38px 6% 45px}#home .section{padding:42px 6%}#home .feature{padding:19px}}
 
 .more-menu button{display:flex;align-items:center;gap:12px}.more-menu button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--pv-muted)}.more-menu button:hover svg{color:var(--pv-blue)}
+
+/* Signature iconography — Payvand */
+:root{--pv-icon-blue:#286ee6;--pv-icon-teal:#16a6a0}
+.portal-nav-icon{width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#eef4ff,#e9f8f6);color:#3976c9;box-shadow:inset 0 0 0 1px #dce9f8;transition:transform .2s,box-shadow .2s,background .2s}
+.portal-nav-icon svg{width:21px;height:21px;filter:drop-shadow(0 1px 1px #286ee622)}
+.portal-nav-btn:hover .portal-nav-icon{transform:translateY(-2px);box-shadow:0 5px 12px #286ee61b,inset 0 0 0 1px #cbdcf5}
+.portal-nav-btn.active .portal-nav-icon{background:linear-gradient(145deg,#ffffff32,#ffffff12);color:#fff;box-shadow:inset 0 0 0 1px #ffffff42,0 4px 12px #123e8b22}
+.portal-nav-btn.active .portal-nav-icon svg{filter:drop-shadow(0 1px 2px #143d7b55)}
+.pv-icon-art{display:block;flex:none;overflow:visible}
+.btn .pv-icon-art,.portal-form button .pv-icon-art{vertical-align:middle}
+@media(max-width:850px){.portal-nav-icon{width:31px;height:31px;border-radius:10px}.portal-nav-icon svg{width:18px;height:18px}}
+body:not(.light-mode) .portal-nav-icon{background:linear-gradient(145deg,#203958,#1a3b4b);color:#8fc4ff;box-shadow:inset 0 0 0 1px #355171}
+body:not(.light-mode) .portal-nav-btn.active .portal-nav-icon{background:#ffffff20;color:#fff;box-shadow:inset 0 0 0 1px #ffffff40}
