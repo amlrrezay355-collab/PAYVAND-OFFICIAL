@@ -822,7 +822,7 @@ $("newContactForm").addEventListener("submit",async e=>{
  catch(err){note.textContent=err.message;note.style.color="#c65b5b"}
  finally{btn.disabled=false;btn.textContent="افزودن مخاطب"}
 });
-\ndocument.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
+document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
   <script src="/portal.js?v=15"></script>
