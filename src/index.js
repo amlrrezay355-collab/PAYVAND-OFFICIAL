@@ -353,7 +353,8 @@ async function handleApi(request, env) {
     return json({
       success: true,
       app: "PAYVAND",
-      server: "active"
+      server: "active",
+      build: "2026-12-06-chatfix-47658fb"
     });
   }
 
