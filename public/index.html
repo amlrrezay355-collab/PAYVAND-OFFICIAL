@@ -183,6 +183,14 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 .contacts-title-row{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
 .contacts-title-row .contacts-title{margin:0}
 @media(max-width:760px){.contacts-side-heading{padding:9px 5px;font-size:10px}.sidebar-contact{display:block;text-align:center;padding:8px 3px}.sidebar-contact .avatar{margin:auto}.sidebar-contact b{font-size:9px}.sidebar-contacts{max-height:130px}.add-contact-plus{width:29px;height:29px;font-size:22px}}
+
+.hero-art{position:relative;min-width:0;padding:10px;border-radius:30px;background:linear-gradient(145deg,#ffffff,#e9f5ff);border:1px solid #dceaf7;box-shadow:0 28px 75px rgba(27,75,125,.16);overflow:hidden}
+.hero-art img{display:block;width:100%;height:auto;aspect-ratio:900/650;object-fit:cover;border-radius:22px}
+.hero-art-caption{position:absolute;right:26px;left:26px;bottom:25px;display:flex;align-items:center;gap:12px;padding:13px 16px;border:1px solid #ffffffb8;border-radius:16px;background:#ffffffdf;backdrop-filter:blur(12px);box-shadow:0 8px 25px #234d7220;color:#193958}
+.hero-art-caption>span{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,#398bff,#25cabb);color:white;font-size:19px}
+.hero-art-caption b,.hero-art-caption small{display:block}.hero-art-caption b{font-size:13px}.hero-art-caption small{font-size:10px;color:#6b8199;margin-top:4px}
+@media(max-width:800px){.hero-art{max-width:620px;margin:5px auto 0}.hero-art-caption{right:18px;left:18px;bottom:18px;padding:10px 12px}.hero-art-caption b{font-size:12px}}
+@media(max-width:520px){.hero-art{padding:6px;border-radius:21px}.hero-art img{border-radius:16px}.hero-art-caption{right:12px;left:12px;bottom:12px}.hero-art-caption small{font-size:9px}}
 </style>
   <link rel="stylesheet" href="/portal.css?v=7">
 </head>
@@ -211,17 +219,9 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
    <button class="btn secondary" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">آشنایی با امکانات</button>
   </div>
  </div>
- <div class="preview">
-  <div class="preview-top"><b>نمای کلی پیوند</b><span class="online">● محیط آموزشی</span></div>
-  <div class="preview-title">همه چیز برای یادگیری آماده است</div>
-  <div class="stats">
-   <div class="stat"><b>۰</b><span>کلاس‌های من</span></div>
-   <div class="stat"><b>۰</b><span>پیام‌های جدید</span></div>
-   <div class="stat"><b>۰</b><span>تکالیف فعال</span></div>
-   <div class="stat"><b>۰</b><span>آزمون‌ها</span></div>
-  </div>
-  <div class="message"><div class="message-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></div><div><b>یادگیری هوشمند</b><small>مسیر پیشرفتت را بساز</small></div></div>
-  <div class="message"><div class="message-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></div><div><b>کلاس آنلاین</b><small>ارتباط با معلم و هم‌کلاسی‌ها</small></div></div>
+ <div class="hero-art">
+  <img src="/payvand-hero.svg" alt="فضای آموزشی دیجیتال پیوند؛ پیام‌رسان، کتابخانه و کلاس آنلاین">
+  <div class="hero-art-caption"><span>✦</span><div><b>همه امکانات مدرسه، در یک پیوند</b><small>یادگیری، گفت‌وگو و کلاس آنلاین در یک محیط</small></div></div>
  </div>
 </section>
 
