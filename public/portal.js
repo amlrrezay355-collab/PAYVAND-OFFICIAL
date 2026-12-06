@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
-let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null;
+let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null,homeProgressTimer=null;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],
@@ -71,7 +71,7 @@ function drawNav(){
   b.addEventListener("click",()=>go(key));navEl.append(b);
  });
 }
-async function go(key){portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();return}
+async function go(key){if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();return}
  $p("portalMessages").style.display="none";await render(key);}
 function page(title,desc,content){const w=$p("portalWorkspace");let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
@@ -171,11 +171,11 @@ async function render(key){
   }
   const homeArea=page(title,desc,content);
   if(key==="home"){
-   let active=0,paused=false,progressTimer=null;
+   let active=0,paused=false;
    const slides=[...homeArea.querySelectorAll("[data-home-slide]")],dots=[...homeArea.querySelectorAll("[data-home-dot]")],progress=homeArea.querySelector("#pvHomeProgress"),count=homeArea.querySelector("#pvHomeCount"),pauseBtn=homeArea.querySelector("#pvHomePause");
-   const stop=()=>{if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(progressTimer){clearInterval(progressTimer);progressTimer=null}};
+   const stop=()=>{if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}};
    const show=n=>{active=(n+slides.length)%slides.length;slides.forEach((e,i)=>e.classList.toggle("active",i===active));dots.forEach((e,i)=>e.classList.toggle("active",i===active));if(count)count.textContent=["۰۱","۰۲","۰۳"][active]+" / ۰۳";if(progress)progress.style.width="0%"};
-   const start=()=>{stop();if(paused||document.hidden)return;let elapsed=0;homeSlideTimer=setInterval(()=>{show(active+1);elapsed=0},5000);progressTimer=setInterval(()=>{elapsed=Math.min(5000,elapsed+100);if(progress)progress.style.width=(elapsed/50)+"%"},100)};
+   const start=()=>{stop();if(paused||document.hidden)return;let elapsed=0;homeSlideTimer=setInterval(()=>{show(active+1);elapsed=0},5000);homeProgressTimer=setInterval(()=>{elapsed=Math.min(5000,elapsed+100);if(progress)progress.style.width=(elapsed/50)+"%"},100)};
    dots.forEach(e=>e.addEventListener("click",()=>{show(Number(e.dataset.homeDot));start()}));
    pauseBtn?.addEventListener("click",()=>{paused=!paused;pauseBtn.textContent=paused?"▶":"Ⅱ";if(paused)stop();else start()});
    homeArea.addEventListener("click",e=>{if(e.target.closest("[data-go]"))stop()});
