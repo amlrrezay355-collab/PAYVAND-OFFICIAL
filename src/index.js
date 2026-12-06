@@ -301,7 +301,7 @@ async function ensurePlatformTables(env) {
     platformSchemaReady = true;
 }
 
-const isPlatformManager = user => ["admin","creator","owner"].includes(String(user?.role || "").toLowerCase());
+const isPlatformManager = user => ["admin","school_admin","creator","owner"].includes(String(user?.role || "").toLowerCase());
 const isPlatformTeacher = user => isPlatformManager(user) || String(user?.role || "").toLowerCase() === "teacher";
 const makeJoinCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
 const iranDayKey=()=>{const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;};
@@ -954,15 +954,22 @@ async function handleApi(request, env) {
       const student=await env.DB.prepare("SELECT id FROM users WHERE id=? AND role IN ('student','representative') AND is_active=1").bind(uid).first();
       if(!cls||!student)return json({success:false,message:"کلاس یا حساب دانش‌آموز معتبر نیست."},404);
       if(action==="add"){
-        await env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id IN (SELECT class_id FROM class_members WHERE user_id=? AND class_id<>?)) AND user_id=?").bind(uid,cid,uid).run();
-        await env.DB.prepare("DELETE FROM class_representatives WHERE user_id=? AND class_id<>?").bind(uid,cid).run();
-        await env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid).run();
-        await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(cid,uid).run();
-        await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
+        await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE c.id=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind(cid).run();
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id IN (SELECT class_id FROM class_members WHERE user_id=? AND class_id<>?)) AND user_id=?").bind(uid,cid,uid),
+          env.DB.prepare("DELETE FROM class_representatives WHERE user_id=? AND class_id<>?").bind(uid,cid),
+          env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid),
+          env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(cid,uid),
+          env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid)
+        ]);
+        const membership=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+        const groupMembership=await env.DB.prepare("SELECT 1 FROM school_group_members gm JOIN school_groups g ON g.id=gm.group_id WHERE g.class_id=? AND gm.user_id=?").bind(cid,uid).first();
+        if(!membership)return json({success:false,message:"عضویت در پایگاه داده ثبت نشد؛ دوباره تلاش کن."},500);
+        return json({success:true,member:true,groupMember:!!groupMembership,message:groupMembership?"دانش‌آموز به کلاس و گروه گفت‌وگوی آن اضافه شد.":"عضویت در کلاس ثبت شد؛ گروه گفت‌وگو هنوز آماده نیست."});
       }else if(action==="remove"){
         await env.DB.batch([env.DB.prepare("DELETE FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
       }else return json({success:false,message:"عملیات نامعتبر است."},400);
-      return json({success:true,message:action==="add"?"دانش‌آموز به کلاس اضافه شد.":"دانش‌آموز از کلاس برداشته شد."});
+      return json({success:true,message:"دانش‌آموز از کلاس برداشته شد."});
     }
     const cr=path.match(/^\/api\/platform\/classes\/(\d+)\/representative$/);
     if(cr&&method==="PUT"){
