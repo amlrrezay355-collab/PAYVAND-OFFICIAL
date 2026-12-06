@@ -87,20 +87,16 @@ function mountVirtualClassroom(area){
  const frame=area.querySelector("#pvMeetFrame");
  const status=area.querySelector("#pvMeetStatus");
  const setStatus=t=>{if(status)status.textContent=t};
- const url="https://www.schooling.com/";
+ // Open the actual create/join meeting lobby instead of the provider homepage.
+ const url="https://www.schooling.com/classroom/lobby.html";
  if(frame){
-  frame.innerHTML='<iframe title="Schooling online classroom" src="'+url+'" allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-read; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:100%;min-height:520px;border:0;background:#fff"></iframe>';
+  frame.innerHTML='<iframe title="ورود مستقیم به اتاق کلاس مجازی پیوند" src="'+url+'" allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-read; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:100%;min-height:520px;border:0;background:#fff"></iframe>';
  }
- area.querySelector("#pvOpenSchooling")?.addEventListener("click",()=>{
-  const w=window.open(url,"_blank","noopener,noreferrer");
-  if(!w)setStatus("مرورگر بازشدن پنجره جدید را مسدود کرد؛ از پیوند باز کردن مستقیم استفاده کن.");
-  else setStatus("صفحه Schooling در زبانه جدید باز شد. اگر داخل کادر بارگذاری نشد، از زبانه جدید استفاده کن.");
- });
  area.querySelector("#pvReloadSchooling")?.addEventListener("click",()=>{
   const f=frame?.querySelector("iframe");if(f)f.src=url;
-  setStatus("درخواست بارگذاری دوباره صفحه Schooling ارسال شد.");
+  setStatus("صفحه ورود مستقیم کلاس دوباره بارگذاری شد.");
  });
- setStatus("در حال آزمایش نمایش Schooling داخل پیوند؛ ممکن است خود سرویس نمایش درون‌صفحه‌ای را مسدود کند.");
+ setStatus("صفحه ساخت یا ورود به اتاق کلاس در حال بارگذاری است.");
 }
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
@@ -179,7 +175,7 @@ async function render(key){
    const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span><button class="btn secondary" data-quiz="'+q.id+'">شروع آزمون</button></article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
   }else if(key==="virtualClass"){
    title="کلاس مجازی";desc="کلاس آنلاین در محیط پیوند";
-   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>کلاس مجازی پیوند</h2><p>کلاس آنلاین در همین صفحهٔ پیوند نمایش داده می‌شود.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-actions"><button type="button" class="btn secondary" id="pvReloadSchooling">بارگذاری دوباره</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>در حال بارگذاری Schooling</strong><span>اگر سرویس نمایش درون‌صفحه‌ای را مسدود کند، کلاس در این قسمت باز نخواهد شد.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">در حال اتصال آزمایشی…</div><p class="pv-classroom-note">این نسخه آزمایشی است. ممکن است نام یا نشان سرویس میزبان در محیط کلاس دیده شود؛ ورود یکپارچه و کنترل نقش‌های مدرسه‌ای هنوز تأیید نشده‌اند. اطلاعات محرمانهٔ حساب پیوند را در سرویس دیگری وارد نکن.</p></section>';
+   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>کلاس مجازی پیوند</h2><p>ساخت اتاق یا ورود به کلاس، مستقیم از همین صفحه.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-actions"><button type="button" class="btn secondary" id="pvReloadSchooling">بارگذاری دوباره</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>در حال باز کردن صفحه ورود به کلاس</strong><span>ساخت اتاق و ورود به اتاق از همین قسمت انجام می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">در حال بارگذاری صفحه ورود مستقیم…</div><div class="pv-classroom-guide"><h3>راهنمای سریع استفاده از کلاس</h3><div class="pv-guide-grid"><article class="portal-card"><h4>۱. برای معلم</h4><ol><li>نام خود را در کادر «Your Name» وارد کن.</li><li>کادر «Room or Invitationcode» را خالی بگذار تا یک کد اتاق تازه ساخته شود.</li><li>روی «Go to Room» بزن و پس از ورود، کد دعوت اتاق را برای دانش‌آموزان همان کلاس بفرست.</li><li>برای تدریس، دسترسی دوربین و میکروفون را فقط در صورت نیاز و با اجازه مرورگر فعال کن.</li></ol></article><article class="portal-card"><h4>۲. برای دانش‌آموز</h4><ol><li>نام خود را در کادر «Your Name» بنویس.</li><li>کد دعوتی را که معلم فرستاده، در کادر «Room or Invitationcode» وارد کن.</li><li>روی «Go to Room» بزن تا وارد همان اتاق شوی.</li><li>میکروفون را هنگام صحبت روشن و در زمان گوش‌دادن خاموش نگه دار؛ طبق دستور معلم عمل کن.</li></ol></article></div><p class="portal-muted">نکته: معلم باید کد اتاق را از راه ارتباطی مدرسه برای اعضای همان کلاس بفرستد؛ کد را عمومی منتشر نکن.</p></div><p class="pv-classroom-note">این صفحه ورود مستقیم به بخش ساخت/پیوستن به اتاق است. ممکن است نشان سرویس میزبان داخل کلاس دیده شود و هنوز اتصال حساب‌های پیوند به نقش‌های معلم و دانش‌آموز انجام نشده است. برای ورود به اتاق، رمز عبور حساب پیوند را در این صفحه وارد نکن.</p></section>';
    const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
   }else if(key==="timetable"){
    const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
