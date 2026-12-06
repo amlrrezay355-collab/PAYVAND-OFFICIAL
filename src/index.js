@@ -958,13 +958,20 @@ async function handleApi(request, env) {
         await env.DB.batch([
           env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id IN (SELECT class_id FROM class_members WHERE user_id=? AND class_id<>?)) AND user_id=?").bind(uid,cid,uid),
           env.DB.prepare("DELETE FROM class_representatives WHERE user_id=? AND class_id<>?").bind(uid,cid),
-          env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid),
-          env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(cid,uid),
-          env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid)
+          env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid)
         ]);
+        // Use a non-IGNORE insert so database constraint problems are surfaced
+        // instead of silently turning into a misleading "membership not saved".
+        try {
+          await env.DB.prepare("INSERT INTO class_members(class_id,user_id) VALUES(?,?) ON CONFLICT(class_id,user_id) DO UPDATE SET joined_at=CURRENT_TIMESTAMP").bind(cid,uid).run();
+        } catch (insertError) {
+          const existing=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+          if(!existing) return json({success:false,message:"ثبت عضویت در پایگاه داده با خطای محدودیت روبه‌رو شد؛ مدیر باید ساختار جدول اعضای کلاس را بررسی کند.",diagnostic:String(insertError?.message||insertError).slice(0,240)},500);
+        }
         const membership=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+        if(!membership)return json({success:false,message:"سرور نتوانست عضویت را تأیید کند؛ ساختار جدول اعضای کلاس نیاز به بررسی دارد."},500);
+        await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
         const groupMembership=await env.DB.prepare("SELECT 1 FROM school_group_members gm JOIN school_groups g ON g.id=gm.group_id WHERE g.class_id=? AND gm.user_id=?").bind(cid,uid).first();
-        if(!membership)return json({success:false,message:"عضویت در پایگاه داده ثبت نشد؛ دوباره تلاش کن."},500);
         return json({success:true,member:true,groupMember:!!groupMembership,message:groupMembership?"دانش‌آموز به کلاس و گروه گفت‌وگوی آن اضافه شد.":"عضویت در کلاس ثبت شد؛ گروه گفت‌وگو هنوز آماده نیست."});
       }else if(action==="remove"){
         await env.DB.batch([env.DB.prepare("DELETE FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
