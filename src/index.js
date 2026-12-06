@@ -290,6 +290,12 @@ async function ensurePlatformTables(env) {
   ]);
   const additions={school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
   for(const [table,cols] of Object.entries(additions)){const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();const names=new Set((info.results||[]).map(x=>x.name));for(const [col,def] of Object.entries(cols)){if(!names.has(col))await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+col+" "+def).run();}}
+  const defaultClassOwner=await env.DB.prepare("SELECT id FROM users ORDER BY CASE WHEN role IN ('creator','owner') THEN 0 WHEN role IN ('admin','school_admin') THEN 1 WHEN role='teacher' THEN 2 ELSE 3 END,id LIMIT 1").first();
+  if(defaultClassOwner){
+    const defaults=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
+    await env.DB.batch(defaults.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,defaultClassOwner.id,defaultClassOwner.id,name)));
+    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(defaultClassOwner.id,name)));
+  }
     platformSchemaReady = true;
 }
 
