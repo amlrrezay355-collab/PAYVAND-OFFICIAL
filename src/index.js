@@ -1010,9 +1010,9 @@ async function handleApi(request, env) {
     }
     if(path==="/api/platform/daily-tasks"&&method==="GET"){
       const day=iranDayKey(),cid=Number(url.searchParams.get("classId"))||0,isManager=isPlatformManager(me);
-      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key=? AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,cid,cid,isManager?1:0,me.id).all();
+      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key IN (?,?) AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,iranNextDayKey(),cid,cid,isManager?1:0,me.id).all();
       const classes=await env.DB.prepare("SELECT c.id,c.name,r.user_id AS representativeId FROM school_classes c LEFT JOIN class_representatives r ON r.class_id=c.id WHERE (?=1 OR r.user_id=?) ORDER BY c.name").bind(isManager?1:0,me.id).all();
-      return json({success:true,dayKey:day,tasks:rows.results||[],classes:classes.results||[]});
+      return json({success:true,dayKey:day,nextDayKey:iranNextDayKey(),tasks:rows.results||[],classes:classes.results||[]});
     }
     if(path==="/api/platform/daily-tasks"&&method==="POST"){
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
