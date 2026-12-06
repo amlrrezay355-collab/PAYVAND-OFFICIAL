@@ -192,7 +192,7 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 @media(max-width:800px){.hero-art{max-width:620px;margin:5px auto 0}.hero-art-caption{right:18px;left:18px;bottom:18px;padding:10px 12px}.hero-art-caption b{font-size:12px}}
 @media(max-width:520px){.hero-art{padding:6px;border-radius:21px}.hero-art img{border-radius:16px}.hero-art-caption{right:12px;left:12px;bottom:12px}.hero-art-caption small{font-size:9px}}
 </style>
-  <link rel="stylesheet" href="/portal.css?v=9">
+  <link rel="stylesheet" href="/portal.css?v=10">
 <style>
 /* Unified messenger refresh */
 .messenger{grid-template-columns:350px minmax(0,1fr);gap:14px;margin-top:18px;height:calc(100vh - 92px)}
@@ -851,6 +851,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=18"></script>
+  <script src="/portal.js?v=19"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
