@@ -37,15 +37,8 @@ async function request(path,method="GET",body){
 function shell(){
  if($p("portalLayout"))return;
  const dash=$p("dashboard"),head=dash.querySelector(".dash-head"),messenger=dash.querySelector(".messenger");
- const brand=head.querySelector(".brand");
- if(brand&&!$p("portalNavToggle")){
-  const toggle=document.createElement("button");toggle.id="portalNavToggle";toggle.type="button";toggle.className="portal-nav-toggle";toggle.setAttribute("aria-label","بستن منوی کناری");toggle.setAttribute("aria-expanded","true");toggle.title="باز و بسته کردن منوی برنامه";toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
-  brand.insertBefore(toggle,brand.firstChild);
-  toggle.addEventListener("click",()=>{const layout=$p("portalLayout");if(!layout)return;const collapsed=layout.classList.toggle("nav-collapsed");toggle.setAttribute("aria-expanded",String(!collapsed));toggle.setAttribute("aria-label",collapsed?"باز کردن منوی کناری":"بستن منوی کناری");toggle.title=collapsed?"باز کردن منوی برنامه":"بستن منوی برنامه";try{localStorage.setItem("payvand-nav-collapsed",collapsed?"1":"0")}catch{}});
- }
  const layout=document.createElement("div");layout.id="portalLayout";
  try{if(localStorage.getItem("payvand-nav-collapsed")==="1")layout.classList.add("nav-collapsed")}catch{}
- if($p("portalNavToggle")){$p("portalNavToggle").setAttribute("aria-expanded",String(!layout.classList.contains("nav-collapsed")));$p("portalNavToggle").setAttribute("aria-label",layout.classList.contains("nav-collapsed")?"باز کردن منوی کناری":"بستن منوی کناری")}
  const navEl=document.createElement("aside");navEl.id="portalNav";
  const work=document.createElement("section");work.id="portalWorkspace";
  layout.append(navEl,work);head.insertAdjacentElement("afterend",layout);
@@ -71,7 +64,12 @@ function shell(){
  document.head.append(mobileStyle);
 }
 function drawNav(){
- const navEl=$p("portalNav");navEl.innerHTML='<div class="portal-nav-title">فضای آموزشی پیوند</div>';
+ const navEl=$p("portalNav");
+ const collapsed=$p("portalLayout")?.classList.contains("nav-collapsed")||false;
+ navEl.innerHTML='<div class="portal-nav-heading"><div class="portal-nav-title">فضای آموزشی پیوند</div><button id="portalNavToggle" class="portal-nav-arrow" type="button" aria-label="'+(collapsed?"باز کردن منو":"بستن منو")+'" aria-expanded="'+String(!collapsed)+'" title="'+(collapsed?"باز کردن منو":"بستن منو")+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>';
+ const toggle=$p("portalNavToggle");
+ toggle.addEventListener("click",()=>{const layout=$p("portalLayout");if(!layout)return;const isCollapsed=layout.classList.toggle("nav-collapsed");toggle.setAttribute("aria-expanded",String(!isCollapsed));toggle.setAttribute("aria-label",isCollapsed?"باز کردن منو":"بستن منو");toggle.title=isCollapsed?"باز کردن منو":"بستن منو";toggle.classList.toggle("is-collapsed",isCollapsed);try{localStorage.setItem("payvand-nav-collapsed",isCollapsed?"1":"0")}catch{}});
+ toggle.classList.toggle("is-collapsed",collapsed);
  nav.forEach(([key,icon,title])=>{
   if(key==="admin"&&!manager())return;
   if(key==="creator"&&String(portalUser?.role||"").toLowerCase()!=="creator")return;
