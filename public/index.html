@@ -248,13 +248,13 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
   <span id="topUser" style="color:var(--muted);font-size:13px"></span>
   <div class="menu-anchor"><button class="menu-trigger" id="menuTrigger" aria-label="منوی بیشتر" onclick="toggleMoreMenu()">⋮</button>
    <div class="more-menu" id="moreMenu">
-    <button onclick="openProfile();closeMoreMenu()">👤 <span>پروفایل من</span></button>
-    <button onclick="openAppearance();closeMoreMenu()">🎨 <span>نمایش و ظاهر</span></button>
-    <button onclick="showHelp();closeMoreMenu()">❔ <span>راهنما و پشتیبانی</span></button>
-    <button onclick="showAbout();closeMoreMenu()">ℹ️ <span>درباره پیوند</span></button>
+    <button onclick="openProfile();closeMoreMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>پروفایل من</span></button>
+    <button onclick="openAppearance();closeMoreMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.5-3.3 1.8 1.8 0 0 1 1.4-3h1.4A3.5 3.5 0 0 0 21 11.2C21 6.7 17 3 12 3Z"/><path d="M7.5 10h.01M10 7h.01M15 7.5h.01"/></svg><span>نمایش و ظاهر</span></button>
+    <button onclick="showHelp();closeMoreMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.8c-1.2 1-1.9 1.5-1.9 3"/><path d="M12 17h.01"/></svg><span>راهنما و پشتیبانی</span></button>
+    <button onclick="showAbout();closeMoreMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v5M12 8h.01"/></svg><span>درباره پیوند</span></button>
     <div class="menu-separator"></div>
-    <button onclick="copyMyId();closeMoreMenu()">🪪 <span>کپی شناسه کاربری</span></button>
-    <button onclick="logout()">↪ <span>خروج از حساب</span></button>
+    <button onclick="copyMyId();closeMoreMenu()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16a3 3 0 0 1 6 0M14 10h4M14 14h4"/></svg><span>کپی شناسه کاربری</span></button>
+    <button onclick="logout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6"/></svg><span>خروج از حساب</span></button>
    </div>
   </div>
  </div>
@@ -738,6 +738,6 @@ async function removeContact(id){
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=7"></script>
+  <script src="/portal.js?v=8"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
