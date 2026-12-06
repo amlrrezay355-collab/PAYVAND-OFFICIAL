@@ -913,8 +913,8 @@ async function handleApi(request, env) {
   if (path.startsWith("/api/platform/")) {
     const me = await getUser(request, env);
     if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
-    await ensurePlatformTables(env);
-
+    // Creator claim only needs the existing users table. Keep unrelated platform
+    // migrations out of this critical first-account activation path.
     if (method === "POST" && path === "/api/platform/claim-creator") {
       const first = await env.DB.prepare("SELECT id FROM users ORDER BY id ASC LIMIT 1").first();
       const existingCreator = await env.DB.prepare("SELECT id FROM users WHERE role='creator' LIMIT 1").first();
@@ -926,6 +926,8 @@ async function handleApi(request, env) {
       await env.DB.prepare("UPDATE users SET role='creator' WHERE id=?").bind(me.id).run();
       return json({success:true,message:"نقش سازنده فعال شد؛ یک بار خارج و دوباره وارد شو."});
     }
+
+    await ensurePlatformTables(env);
 
     if (method === "GET" && path === "/api/platform/overview") {
       const [classes, assignments, announcements, library, unread] = await Promise.all([
