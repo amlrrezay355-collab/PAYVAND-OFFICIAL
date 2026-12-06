@@ -348,6 +348,27 @@ body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
   <button type="submit" class="btn primary full" id="newContactSubmit">افزودن مخاطب</button>
  </form>
 </div>
+<div class="messenger-modal" id="createSpaceModal" onclick="if(event.target===this)closeSpaceModal()">
+ <form class="messenger-modal-card" id="createSpaceForm">
+  <button type="button" class="messenger-modal-close" onclick="closeSpaceModal()">×</button>
+  <div class="messenger-modal-icon" id="spaceModalIcon">👥</div><h3 id="spaceModalTitle">ساخت گروه جدید</h3>
+  <p id="spaceModalDescription">فضای تازه بساز.</p><input type="hidden" id="spaceType" value="group">
+  <input id="spaceTitle" maxlength="100" placeholder="نام گروه یا کانال" required>
+  <textarea id="spaceDescription" maxlength="500" rows="3" placeholder="توضیحات (اختیاری)" style="width:100%;margin:10px 0;padding:13px;border:1px solid var(--line);border-radius:12px;font:inherit"></textarea>
+  <div id="spaceNotice" class="messenger-modal-notice" aria-live="polite"></div><button type="submit" class="btn primary full" id="spaceSubmit">ساخت گروه</button>
+ </form>
+</div>
+<div class="messenger-modal" id="channelBrowserModal" onclick="if(event.target===this)closeChannelBrowser()">
+ <section class="messenger-modal-card" style="max-width:560px">
+  <button type="button" class="messenger-modal-close" onclick="closeChannelBrowser()">×</button>
+  <div class="messenger-modal-icon">◉</div><h3>کانال‌های پیوند</h3>
+  <div id="channelBrowserList" style="max-height:38vh;overflow:auto;text-align:right"></div>
+  <div id="channelPostsPanel" style="display:none;text-align:right;border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+   <h4 id="channelActiveTitle"></h4><div id="channelPostsList" style="max-height:22vh;overflow:auto"></div>
+   <form id="channelPostForm" style="display:flex;gap:8px;margin-top:10px"><input id="channelPostText" maxlength="4000" placeholder="پیام کانال..." required style="flex:1;min-width:0"><button class="btn primary" type="submit">انتشار</button></form>
+  </div><div id="channelBrowserNotice" class="messenger-modal-notice"></div>
+ </section>
+</div>
 <div class="profile-overlay" id="profileOverlay" onclick="if(event.target===this)closeProfilePanels()">
  <section class="profile-panel" role="dialog" aria-modal="true" aria-labelledby="profilePanelTitle">
   <div class="panel-head"><div><small>حساب کاربری پیوند</small><h2 id="profilePanelTitle">پروفایل من</h2></div><button class="panel-close" onclick="closeProfilePanels()">×</button></div>
@@ -808,15 +829,19 @@ async function removeContact(id){
 
 function closeNewContact(){$("newContactModal").classList.remove("show");$("newContactNotice").textContent="";}
 function openNewContact(){$("messengerCreateMenu").classList.remove("show");$("newContactModal").classList.add("show");$("newContactId").focus();}
+function closeSpaceModal(){$("createSpaceModal").classList.remove("show");$("spaceNotice").textContent="";$("createSpaceForm").reset();}
+function openSpaceModal(type){$("messengerCreateMenu").classList.remove("show");$("spaceType").value=type;$("spaceModalIcon").textContent=type==="group"?"👥":"◉";$("spaceModalTitle").textContent=type==="group"?"ساخت گروه جدید":"ساخت کانال جدید";$("spaceModalDescription").textContent=type==="group"?"فضای گفت‌وگوی گروهی بساز.":"کانال بساز و پیام‌هایت را منتشر کن.";$("spaceSubmit").textContent=type==="group"?"ساخت گروه":"ساخت کانال";$("spaceTitle").placeholder=type==="group"?"نام گروه":"نام کانال";$("createSpaceModal").classList.add("show");$("spaceTitle").focus();}
+function closeChannelBrowser(){$("channelBrowserModal").classList.remove("show");}
+function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+let activeChannelId=null;
+async function openChannelBrowser(){ $("messengerMenuDummy");$("channelBrowserModal").classList.add("show");const list=$("channelBrowserList");list.textContent="در حال دریافت کانال‌ها...";try{const r=await fetch("/api/platform/channels",{credentials:"same-origin"}),d=await r.json();if(!r.ok)throw new Error(d.message||"خطا در دریافت کانال‌ها");list.innerHTML=(d.channels||[]).map(c=>'<button type="button" data-open-channel="'+c.id+'" style="display:block;width:100%;text-align:right;padding:12px;margin:6px 0;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit"><b>'+escapeHtml(c.title)+'</b><small style="display:block;color:var(--muted)">'+escapeHtml(c.description||"کانال پیوند")+' · '+c.memberCount+' عضو</small></button>').join("")||"<p>هنوز کانالی ساخته نشده است.</p>";}catch(e){list.textContent=e.message;}}
+async function loadChannelPosts(id,title){activeChannelId=id;$("channelActiveTitle").textContent=title;$("channelPostsPanel").style.display="block";$("channelPostsList").textContent="در حال دریافت...";try{const r=await fetch("/api/platform/channels/"+id+"/posts",{credentials:"same-origin"}),d=await r.json();if(!r.ok)throw new Error(d.message||"خطا");$("channelPostsList").innerHTML=(d.posts||[]).map(p=>'<article style="padding:9px;margin:6px 0;background:var(--surface);border-radius:10px"><b>'+escapeHtml(p.senderName)+'</b><p>'+escapeHtml(p.body)+'</p><small>'+escapeHtml(p.createdAt)+'</small></article>').join("")||"<p>هنوز پیامی نیست.</p>";}catch(e){$("channelPostsList").textContent=e.message;}}
 $("messengerFab").addEventListener("click",()=> $("messengerCreateMenu").classList.toggle("show"));
 document.addEventListener("click",e=>{if(!e.target.closest("#messengerFab")&&!e.target.closest("#messengerCreateMenu"))$("messengerCreateMenu")?.classList.remove("show")});
-$("messengerCreateMenu").addEventListener("click",e=>{
- const action=e.target.closest("[data-create]")?.dataset.create;if(!action)return;
- $("messengerCreateMenu").classList.remove("show");
- if(action==="contact"){openNewContact();return}
- if(action==="group"){if(typeof go==="function")go("groups");else alert("بخش گروه‌ها در دسترس نیست.");return}
- if(action==="channel"){alert("ساخت کانال هنوز در نسخهٔ فعلی سمت سرور فعال نشده است.");}
-});
+$("messengerCreateMenu").addEventListener("click",e=>{const action=e.target.closest("[data-create]")?.dataset.create;if(!action)return;if(action==="contact"){openNewContact();return;}if(action==="group"||action==="channel")openSpaceModal(action);});
+$("createSpaceForm").addEventListener("submit",async e=>{e.preventDefault();const type=$("spaceType").value,btn=$("spaceSubmit"),note=$("spaceNotice");btn.disabled=true;note.textContent="در حال ساخت...";try{const r=await fetch("/api/platform/"+(type==="group"?"groups":"channels"),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:$("spaceTitle").value,description:$("spaceDescription").value})}),d=await r.json();if(!r.ok)throw new Error(d.message||"ساخت انجام نشد.");const title=$("spaceTitle").value;closeSpaceModal();if(type==="group"){alert("گروه ساخته شد.");if(typeof go==="function")go("groups");}else{await openChannelBrowser();await loadChannelPosts(d.id,title);$("channelBrowserNotice").textContent="کانال ساخته شد.";}}catch(err){note.textContent=err.message;}finally{btn.disabled=false;}});
+$("channelBrowserList").addEventListener("click",e=>{const b=e.target.closest("[data-open-channel]");if(b)loadChannelPosts(b.dataset.openChannel,b.querySelector("b")?.textContent||"کانال");});
+$("channelPostForm").addEventListener("submit",async e=>{e.preventDefault();if(!activeChannelId)return;const input=$("channelPostText"),body=input.value.trim();if(!body)return;try{const r=await fetch("/api/platform/channels/"+activeChannelId+"/posts",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({body})}),d=await r.json();if(!r.ok)throw new Error(d.message||"انتشار ناموفق بود.");input.value="";await loadChannelPosts(activeChannelId,$("channelActiveTitle").textContent);}catch(err){$("channelBrowserNotice").textContent=err.message;}});
 $("newContactForm").addEventListener("submit",async e=>{
  e.preventDefault();const btn=$("newContactSubmit"),note=$("newContactNotice");btn.disabled=true;btn.textContent="در حال افزودن...";note.textContent="";
  try{const result=await api("contacts",{userId:$("newContactId").value.trim()});note.textContent=result.message||"مخاطب اضافه شد."; $("newContactId").value="";await loadConversations();setTimeout(closeNewContact,650)}
@@ -826,6 +851,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=15"></script>
+  <script src="/portal.js?v=16"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
