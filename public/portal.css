@@ -279,3 +279,5 @@ body:not(.light-mode) .auth,body:not(.light-mode) .profile-panel{background:#142
 body:not(.light-mode) .field input,body:not(.light-mode) .profile-form input,body:not(.light-mode) .profile-form textarea,body:not(.light-mode) .add-contact-form input{background:#0d1729;color:#edf4ff;border-color:#2b3d58}
 @media(max-width:800px){#home .hero{padding:48px 6% 55px;gap:30px}#home .preview{transform:none}}
 @media(max-width:520px){#home .nav{height:66px;padding:0 5%}#home .hero{padding:38px 6% 45px}#home .section{padding:42px 6%}#home .feature{padding:19px}}
+
+.more-menu button{display:flex;align-items:center;gap:12px}.more-menu button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--pv-muted)}.more-menu button:hover svg{color:var(--pv-blue)}
