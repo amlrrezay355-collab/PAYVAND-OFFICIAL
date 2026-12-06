@@ -1229,7 +1229,7 @@ async function handleApi(request, env) {
       await env.DB.prepare("INSERT OR IGNORE INTO school_channel_members(channel_id,user_id) VALUES(?,?)").bind(channelId,me.id).run();
       return json({success:true,message:"عضویت در کانال انجام شد."});
     }
-    const channelPosts=path.match(/^\/api\/platform\/channels\/(\\d+)\/posts$/);
+    const channelPosts=path.match(/^\/api\/platform\/channels\/(\d+)\/posts$/);
     if(channelPosts&&(method==="GET"||method==="POST")){
       const channelId=Number(channelPosts[1]),member=await env.DB.prepare("SELECT 1 FROM school_channel_members WHERE channel_id=? AND user_id=?").bind(channelId,me.id).first();
       if(!member)return json({success:false,message:"برای مشاهده یا انتشار باید عضو کانال باشی."},403);
