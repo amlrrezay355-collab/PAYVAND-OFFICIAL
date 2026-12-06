@@ -106,7 +106,7 @@ async function ensureChatTables(env) {
   if (chatSchemaReady) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'direct',
+      id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'private',
       title TEXT, direct_key TEXT, created_by INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
@@ -121,7 +121,7 @@ async function ensureChatTables(env) {
     )`)
   ]);
   const required = {
-    conversations: {id:"INTEGER",type:"TEXT DEFAULT 'direct'",title:"TEXT",direct_key:"TEXT",created_by:"INTEGER DEFAULT 0",created_at:"TEXT"},
+    conversations: {id:"INTEGER",type:"TEXT DEFAULT 'private'",title:"TEXT",direct_key:"TEXT",created_by:"INTEGER DEFAULT 0",created_at:"TEXT"},
     conversation_members: {conversation_id:"INTEGER",user_id:"INTEGER",joined_at:"TEXT"},
     chat_messages: {id:"INTEGER",conversation_id:"INTEGER",sender_id:"INTEGER",body:"TEXT DEFAULT ''",created_at:"TEXT"}
   };
@@ -778,7 +778,7 @@ async function handleApi(request, env) {
     }
     if (!conv) {
       const values={};
-      if(cols.has("type")) values.type="direct";
+      if(cols.has("type")) values.type="private";
       if(cols.has("direct_key")) values.direct_key=directKey;
       if(cols.has("created_by")) values.created_by=me.id;
       if(cols.has("user1_id")) values.user1_id=pair[0];
