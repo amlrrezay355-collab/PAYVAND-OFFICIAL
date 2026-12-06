@@ -4,12 +4,13 @@ const $p=id=>document.getElementById(id);
 let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,homeSlideTimer=null,homeProgressTimer=null;
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",creator:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
- ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],
+ ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],["groups","users","گروه‌ها"],["channels","broadcast","کانال‌ها"],
  ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
 ];
 const iconPaths={
  home:"<path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/><path d='M9 21v-6h6v6'/>",
  message:"<path d='M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z'/>",
+ broadcast:"<path d='M4 10v4h3l5 4V6l-5 4H4z'/><path d='M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12'/>",
  class:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M7 8h10M7 12h10M7 16h6'/>",
  users:"<path d='M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/><circle cx='10' cy='7' r='4'/><path d='M20 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/>",
  bell:"<path d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9'/><path d='M10 21h4'/>",
@@ -122,6 +123,10 @@ async function render(key){
    const items=d.groups||[];
    content+=items.length?items.map(g=>'<article class="portal-card"><h3>'+esc(g.title)+' · #'+g.id+'</h3><p>'+esc(g.description)+'</p><span class="portal-chip">'+esc(g.memberCount)+' عضو</span><div class="portal-actions">'+(g.isMember?'<button class="btn primary" data-group="'+g.id+'">ورود به گفت‌وگو</button><button class="btn secondary" data-group-members="'+g.id+'">اعضای گروه</button>':'<button class="btn primary" data-join-group="'+g.id+'">عضویت در گروه</button>')+'</div></article>').join(""):empty("گروهی وجود ندارد.");
    content+='</div>';
+  }else if(key==="channels"){
+   const d=await request("channels");title="کانال‌ها";desc="کانال‌های پیوند و تازه‌ترین پیام‌های منتشرشده";
+   const items=d.channels||[];
+   content='<div class="portal-card"><div class="portal-inline" style="justify-content:space-between;align-items:center"><div><h3>فضای انتشار و اطلاع‌رسانی</h3><p>کانال‌های ساخته‌شده در این بخش نمایش داده می‌شوند.</p></div><button class="btn primary" data-go="messages">ساخت کانال جدید +</button></div></div><div class="portal-list">'+(items.length?items.map(c=>'<article class="portal-card"><div class="portal-inline" style="justify-content:space-between"><div><h3>'+esc(c.title)+'</h3><p>'+esc(c.description||"کانال پیوند")+'</p><span class="portal-chip">'+esc(c.memberCount||0)+' عضو</span></div><button class="btn primary" data-open-channel="'+c.id+'" data-channel-title="'+esc(c.title)+'">مشاهده کانال</button></div></article>').join(""):empty("هنوز کانالی ساخته نشده است. برای ساخت کانال از دکمه + در پیام‌رسان استفاده کن."))+'</div>';
   }else if(key==="announcements"){
    const pair=await Promise.all([request("announcements"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];
    title="اعلان‌ها و اطلاعیه‌ها";desc="اطلاع‌رسانی رسمی پیوند";
@@ -228,7 +233,16 @@ function bindActions(){
  if(b.id==="addLibraryBtn"){await request("library","POST",{title:$p("libTitle").value,category:$p("libCategory").value,description:$p("libDescription").value,url:$p("libUrl").value});alert("منبع اضافه شد.");go("library")}
  if(b.dataset.submitAssignment){await request("submissions","POST",{assignmentId:b.dataset.submitAssignment,content:$p("submission-"+b.dataset.submitAssignment).value});alert("پاسخ ذخیره شد.");}
  if(b.dataset.quiz){const d=await request("quizzes/"+b.dataset.quiz);activeQuizId=b.dataset.quiz;const area=page(d.quiz.title,d.quiz.description,'<form id="quizAttemptForm">'+d.questions.map((q,i)=>'<div class="portal-question"><b>'+ (i+1)+'. '+esc(q.prompt)+'</b>'+q.options.map((o,j)=>'<label class="portal-option"><input type="radio" name="q'+q.id+'" value="'+j+'" required>'+esc(o)+'</label>').join("")+'</div>').join("")+'<button class="btn primary" type="submit">ثبت پاسخ‌ها</button></form>');area.querySelector("#quizAttemptForm").addEventListener("submit",async e=>{e.preventDefault();const answers={};d.questions.forEach(q=>{const selected=area.querySelector('input[name="q'+q.id+'"]:checked');if(selected)answers[q.id]=Number(selected.value)});const result=await request("quizzes/"+activeQuizId,"POST",{answers});alert("نتیجه: "+result.score+" از "+result.total);go("quizzes")});}
- if(b.dataset.group){await showGroupChat(b.dataset.group)}
+ if(b.dataset.openChannel){
+   const id=b.dataset.openChannel,title=b.dataset.channelTitle||"کانال";
+   await request("channels/"+id+"/join","POST",{});
+   const d=await request("channels/"+id+"/posts");
+   const posts=d.posts||[];
+   const area=page(title,"پیام‌ها و اطلاعیه‌های منتشرشده در کانال",'<section class="portal-card"><div class="portal-list" id="channelPosts">'+(posts.length?posts.map(p=>'<article class="portal-card"><h3>'+esc(p.senderName||"عضو کانال")+'</h3><p>'+esc(p.body)+'</p><small class="portal-muted">'+esc(p.createdAt||"")+'</small></article>').join(""):empty("هنوز پیامی در این کانال منتشر نشده است."))+'</div>'+(teacher()?'<form id="portalChannelPostForm" class="portal-form"><label class="wide">متن پیام<textarea id="portalChannelPostBody" required placeholder="پیام یا اطلاعیه کانال را بنویس..."></textarea></label><div class="wide"><button class="btn primary" type="submit">انتشار پیام</button></div></form>':"")+'</section>');
+   const form=area.querySelector("#portalChannelPostForm");
+   form?.addEventListener("submit",async ev=>{ev.preventDefault();const body=area.querySelector("#portalChannelPostBody").value.trim();if(!body)return;try{await request("channels/"+id+"/posts","POST",{body});await go("channels")}catch(err){alert(err.message)}});
+  }
+  if(b.dataset.group){await showGroupChat(b.dataset.group)}
  if(b.dataset.sendGroup){await request("groups/"+b.dataset.sendGroup+"/messages","POST",{body:$p("groupMessageInput").value});await showGroupChat(b.dataset.sendGroup)}
  if(b.dataset.roleUser){await request("users/"+b.dataset.roleUser+"/role","PUT",{role:$p("role-"+b.dataset.roleUser).value});alert("نقش ذخیره شد.");go("admin")}
  }catch(err){alert(err.message)}
