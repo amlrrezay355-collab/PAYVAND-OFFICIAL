@@ -966,6 +966,8 @@ async function handleApi(request, env) {
         await env.DB.batch(seeds.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,seedOwner.id,seedOwner.id,name)));
         await env.DB.batch(seeds.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(seedOwner.id,name)));
       }
+      await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").run();
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
         u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
@@ -983,7 +985,9 @@ async function handleApi(request, env) {
       const saved=await env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) VALUES(?,?,?,?,?,?)")
         .bind(name,subject,description,code,me.id,me.id).run();
       await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(saved.meta.last_row_id,me.id).run();
-      return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code},message:"کلاس ساخته شد."},201);
+      const group=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) VALUES(?,?,?,?)").bind(name,"گروه گفت‌وگوی رسمی کلاس",me.id,saved.meta.last_row_id).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.meta.last_row_id,me.id).run();
+      return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code,groupId:group.meta.last_row_id},message:"کلاس و گروه گفت‌وگوی آن ساخته شدند."},201);
     }
 
     if (method === "POST" && path === "/api/platform/classes/join") {
@@ -991,8 +995,13 @@ async function handleApi(request, env) {
       const code=String(b.code||"").trim().toUpperCase();
       const c=await env.DB.prepare("SELECT id,name,subject FROM school_classes WHERE join_code=?").bind(code).first();
       if(!c)return json({success:false,message:"کد کلاس پیدا نشد."},404);
+      if(!isPlatformTeacher(me)){
+        const other=await env.DB.prepare("SELECT c.name FROM class_members m JOIN school_classes c ON c.id=m.class_id WHERE m.user_id=? AND m.class_id<>? LIMIT 1").bind(me.id,c.id).first();
+        if(other)return json({success:false,message:"حساب دانش‌آموز فقط می‌تواند عضو یک کلاس باشد. برای تغییر کلاس، از مدیر مدرسه بخواه."},409);
+      }
       await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(c.id,me.id).run();
-      return json({success:true,message:"به کلاس پیوستی.",class:c});
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(me.id,c.id).run();
+      return json({success:true,message:"به کلاس و گروه گفت‌وگوی آن پیوستی.",class:c});
     }
 
     const cm=path.match(/^\/api\/platform\/classes\/(\d+)\/members$/);
