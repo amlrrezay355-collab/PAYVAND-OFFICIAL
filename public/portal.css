@@ -341,3 +341,72 @@ body:not(.light-mode) .pv-tool-button span{background:#29486b;color:#a8d5ff}
 @media(max-width:700px){.pv-home-slide{padding:22px 18px;min-height:235px}.pv-home-art{flex-basis:135px;height:150px}.pv-home-art-icon{width:90px;height:90px}.pv-home-art-icon svg{width:58px;height:58px}.pv-home-lower{grid-template-columns:1fr}}
 @media(max-width:520px){.pv-home-slide{padding:17px 14px;min-height:220px}.pv-home-art{flex-basis:85px;height:115px}.pv-home-art-icon{width:67px;height:67px;border-radius:20px}.pv-home-art-icon svg{width:43px;height:43px}.pv-home-slide h2{font-size:17px}.pv-home-slide p{font-size:10px;line-height:1.8}.pv-home-cta{font-size:10px;padding:9px 10px}.pv-home-controls{padding:0 12px;gap:8px}.pv-home-heading h2{font-size:15px}.pv-home-stat{padding:10px;gap:7px}.pv-home-stat>i{width:34px;height:34px}.pv-home-stat b{font-size:17px}.pv-home-footer{align-items:flex-start;flex-wrap:wrap}.pv-home-footer button{margin-right:58px}}
 body:not(.light-mode) .pv-home-carousel{border-color:#314a67}body:not(.light-mode) .pv-home-slide.tone-blue{background:linear-gradient(110deg,#1d3858,#1c4560)}body:not(.light-mode) .pv-home-slide.tone-teal{background:linear-gradient(110deg,#193c42,#1c514d)}body:not(.light-mode) .pv-home-slide.tone-violet{background:linear-gradient(110deg,#342e55,#2f4265)}body:not(.light-mode) .pv-home-slide h2,body:not(.light-mode) .pv-home-heading h2,body:not(.light-mode) .pv-home-stat,body:not(.light-mode) .pv-home-news b,body:not(.light-mode) .pv-home-footer b{color:#edf5ff}body:not(.light-mode) .pv-home-panel,body:not(.light-mode) .pv-home-stat,body:not(.light-mode) .pv-home-shortcuts button{background:#172b44;border-color:#30465f}
+
+
+/* Home v2 — editorial, spacious app-first layout */
+#portalPageContent.pv-home-page{max-width:1180px;padding-bottom:26px}
+.pv-home-page>.portal-page-head{margin:0 0 17px;padding:4px 2px 0;border:0}
+.pv-home-page>.portal-page-head h1{font-size:23px;font-weight:900;color:#183451;letter-spacing:-.4px}
+.pv-home-page>.portal-page-head p{font-size:12px;color:#8292a7;margin-top:5px}
+.pv-home-hero{margin:0 0 32px;border:0;border-radius:27px;box-shadow:0 18px 48px rgba(32,72,120,.12);background:#edf4ff}
+.pv-home-hero .pv-home-slides,.pv-home-hero .pv-home-slide{min-height:290px}
+.pv-home-hero .pv-home-slide{position:relative;padding:38px 5.2%;gap:30px}
+.pv-home-hero .pv-home-slide:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 55%,rgba(255,255,255,.16))}
+.pv-home-hero .pv-home-copy{max-width:590px;position:relative;z-index:2}
+.pv-home-hero .pv-home-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:30px;background:#ffffffa8;color:#356d9f;font-size:11px;letter-spacing:.1px}
+.pv-home-hero .pv-home-eyebrow i{width:7px;height:7px;border-radius:50%;background:#21a98c;box-shadow:0 0 0 4px #21a98c20}
+.pv-home-hero .pv-home-slide h2{font-size:clamp(25px,3vw,37px);line-height:1.55;margin:16px 0 8px;letter-spacing:-.8px;color:#193754}
+.pv-home-hero .pv-home-slide p{font-size:13px;line-height:2;color:#647c94;margin-bottom:22px}
+.pv-home-hero .pv-home-cta{padding:12px 19px;border-radius:13px;font-size:12px;box-shadow:0 9px 22px #2878dc2c}
+.pv-home-hero .pv-home-cta b{font-size:17px;margin-right:8px}
+.pv-home-hero .pv-home-art{flex:0 0 290px;height:220px;isolation:isolate}
+.pv-home-art-glow{position:absolute;width:175px;height:175px;border-radius:50%;background:rgba(255,255,255,.62);filter:blur(1px)}
+.pv-home-hero .pv-home-art-icon{position:relative;z-index:2;width:126px;height:126px;border-radius:38px;background:linear-gradient(145deg,#fff,#edf6ff);color:#367bd0;box-shadow:0 22px 50px #234e762c, inset 0 1px 0 #fff}
+.pv-home-hero .tone-teal .pv-home-art-icon{color:#159b8a}.pv-home-hero .tone-violet .pv-home-art-icon{color:#7b69cf}
+.pv-home-orbit{position:absolute;border:1px solid rgba(64,126,180,.28);border-radius:50%;transform:rotate(-25deg)}
+.pv-home-orbit.orbit-one{width:250px;height:145px}.pv-home-orbit.orbit-two{width:205px;height:185px;transform:rotate(38deg);border-style:dashed}
+.pv-home-art-chip{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;padding:9px 12px;border-radius:13px;background:#ffffffed;color:#3b6285;font-size:10px;font-weight:800;box-shadow:0 8px 24px #234b731c}
+.pv-home-art-chip.chip-top{top:15px;right:13px}.pv-home-art-chip.chip-bottom{bottom:14px;left:8px;direction:ltr}
+.pv-home-hero .pv-home-controls{height:51px;background:#ffffffd9;padding:0 25px;gap:13px}
+.pv-home-hero .pv-home-dot{width:7px;height:7px}.pv-home-hero .pv-home-dot.active{width:25px}
+.pv-home-section-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.pv-home-section-title small{display:block;color:#7290ad;font-size:10px;font-weight:800;margin-bottom:4px}
+.pv-home-section-title h2{margin:0;color:#1c3855;font-size:19px;font-weight:900;letter-spacing:-.3px}
+.pv-home-section-title>span{font-size:10px;color:#8193a7}
+.pv-home-apps{margin:0 0 29px}
+.pv-home-app-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.pv-home-app{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:155px;padding:17px 15px 14px;border:1px solid #e8eef5;border-radius:19px;background:#fff;color:#203a56;text-align:right;font:inherit;cursor:pointer;transition:transform .2s,box-shadow .2s,border-color .2s;box-shadow:0 6px 22px rgba(29,60,93,.035)}
+.pv-home-app:hover{transform:translateY(-4px);border-color:#cbdcf0;box-shadow:0 15px 32px rgba(29,73,121,.10)}
+.pv-home-app-icon{width:47px;height:47px;display:grid;place-items:center;border-radius:15px;margin-bottom:13px;background:#edf4ff;color:#397bd0}
+.pv-home-app.app-1 .pv-home-app-icon{background:#e8f7f2;color:#16977e}.pv-home-app.app-2 .pv-home-app-icon{background:#f0edff;color:#8069ce}.pv-home-app.app-3 .pv-home-app-icon{background:#fff4e8;color:#cf8b3b}.pv-home-app.app-4 .pv-home-app-icon{background:#eaf6fb;color:#348ca8}.pv-home-app.app-5 .pv-home-app-icon{background:#f2efff;color:#7767c4}
+.pv-home-app>b{font-size:12px;font-weight:850;margin-bottom:5px}
+.pv-home-app>small{font-size:9px;color:#8a9aab;line-height:1.7}
+.pv-home-app>em{position:absolute;left:14px;bottom:15px;color:#9badbf;font-style:normal;font-size:15px}
+.pv-home-bottom{display:grid;grid-template-columns:1.05fr .95fr;gap:15px;align-items:stretch}
+.pv-home-today,.pv-home-news-panel{min-width:0;padding:20px;border:1px solid #e8eef5;border-radius:21px;background:#fff;box-shadow:0 7px 25px rgba(29,60,93,.035)}
+.pv-home-live{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:20px;background:#eaf7f2;color:#26846d!important}
+.pv-home-live i{width:6px;height:6px;border-radius:50%;background:#23aa83}
+.pv-home-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:17px 0}
+.pv-home-metrics button{display:flex;align-items:center;gap:8px;min-width:0;padding:11px 9px;border:1px solid #edf1f6;border-radius:14px;background:#fafcff;color:#2c4660;text-align:right;font:inherit;cursor:pointer}
+.pv-home-metrics button>i{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;background:#eaf2ff;color:#3779ce}
+.pv-home-metrics .metric-1{background:#fff3e7;color:#c98a40}.pv-home-metrics .metric-2{background:#f0edff;color:#7e68c8}
+.pv-home-metrics b,.pv-home-metrics small{display:block}.pv-home-metrics b{font-size:17px}.pv-home-metrics small{font-size:9px;color:#8596a9}
+.pv-home-metrics em{margin-right:auto;font-style:normal;color:#a0afbf}
+.pv-home-timetable{width:100%;display:flex;align-items:center;gap:10px;padding:13px 14px;border:1px solid #dfeaf5;border-radius:14px;background:linear-gradient(100deg,#f1f6ff,#f0faf7);color:#315779;text-align:right;font:inherit;cursor:pointer}
+.pv-home-timetable>span{width:37px;height:37px;display:grid;place-items:center;border-radius:11px;background:#fff;color:#377bd0}
+.pv-home-timetable>b{font-size:11px}.pv-home-timetable>small{font-size:9px;color:#8a9caf}.pv-home-timetable>em{margin-right:auto;font-style:normal;font-size:17px}
+.pv-home-news-panel .pv-home-section-title>button{border:0;background:transparent;color:#377bd0;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.pv-home-news{display:grid;gap:0}
+.pv-home-news article{padding:12px 0;border-bottom:1px solid #edf1f5}
+.pv-home-news article>i{width:36px;height:36px;border-radius:12px;background:#fff3e8;color:#c68a42}
+.pv-home-news b{font-size:11px}.pv-home-news p{font-size:10px;line-height:1.8}
+.pv-home-news .portal-empty{border:0;background:#f8fafc;border-radius:13px;padding:22px 12px;color:#8998a9;font-size:11px;text-align:center}
+@media(max-width:1050px){.pv-home-app-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.pv-home-hero .pv-home-slide{padding:25px 22px;min-height:245px}.pv-home-hero .pv-home-slides{min-height:245px}.pv-home-hero .pv-home-art{flex-basis:185px;height:175px}.pv-home-hero .pv-home-art-icon{width:105px;height:105px}.pv-home-bottom{grid-template-columns:1fr}.pv-home-app{min-height:140px}}
+@media(max-width:520px){#portalPageContent.pv-home-page{padding:0 2px 20px}.pv-home-page>.portal-page-head{margin:0 4px 13px}.pv-home-page>.portal-page-head h1{font-size:20px}.pv-home-hero{border-radius:20px;margin-bottom:24px}.pv-home-hero .pv-home-slide{min-height:220px;padding:20px 16px;gap:3px}.pv-home-hero .pv-home-slides{min-height:220px}.pv-home-hero .pv-home-copy{max-width:68%}.pv-home-hero .pv-home-eyebrow{font-size:9px;padding:6px 9px}.pv-home-hero .pv-home-slide h2{font-size:20px;line-height:1.6;margin:11px 0 5px}.pv-home-hero .pv-home-slide p{font-size:10px;line-height:1.8;margin-bottom:13px}.pv-home-hero .pv-home-cta{font-size:10px;padding:9px 11px}.pv-home-hero .pv-home-art{flex:0 0 105px;height:140px}.pv-home-hero .pv-home-art-icon{width:69px;height:69px;border-radius:22px}.pv-home-hero .pv-home-art-icon svg{width:43px;height:43px}.pv-home-orbit.orbit-one{width:125px;height:95px}.pv-home-orbit.orbit-two{width:110px;height:110px}.pv-home-art-glow{width:90px;height:90px}.pv-home-art-chip{font-size:8px;padding:6px 7px}.pv-home-art-chip.chip-top{top:13px;right:-5px}.pv-home-art-chip.chip-bottom{bottom:10px;left:-4px}.pv-home-hero .pv-home-controls{height:44px;padding:0 13px;gap:8px}.pv-home-section-title h2{font-size:16px}.pv-home-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pv-home-app{min-height:125px;padding:13px;border-radius:16px}.pv-home-app-icon{width:41px;height:41px;margin-bottom:9px}.pv-home-app>b{font-size:11px}.pv-home-app>small{font-size:9px}.pv-home-bottom{gap:10px}.pv-home-today,.pv-home-news-panel{padding:15px;border-radius:17px}.pv-home-metrics{gap:6px}.pv-home-metrics button{padding:8px 6px;gap:5px}.pv-home-metrics button>i{width:29px;height:29px}.pv-home-metrics b{font-size:15px}.pv-home-metrics small{font-size:8px}.pv-home-live{font-size:8px!important;padding:6px 8px}}
+body:not(.light-mode) .pv-home-page>.portal-page-head h1,body:not(.light-mode) .pv-home-section-title h2{color:#edf5ff}
+body:not(.light-mode) .pv-home-app,body:not(.light-mode) .pv-home-today,body:not(.light-mode) .pv-home-news-panel{background:#172b44;border-color:#30465f;color:#edf5ff}
+body:not(.light-mode) .pv-home-app>small,body:not(.light-mode) .pv-home-metrics small,body:not(.light-mode) .pv-home-news p{color:#a7b8cc}
+body:not(.light-mode) .pv-home-metrics button{background:#203650;border-color:#38516d;color:#edf5ff}
+body:not(.light-mode) .pv-home-timetable{background:linear-gradient(100deg,#203b59,#1b4142);border-color:#38536c;color:#e5f2ff}
+body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8cc}
