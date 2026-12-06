@@ -230,3 +230,52 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  #portalWorkspace .chat-sidebar,#portalWorkspace .chat-main{border-radius:15px}
  .group-chat-shell{height:calc(100dvh - 190px);min-height:390px}
 }
+
+
+/* Landing page and shared chrome */
+#home .nav,.dash-head{background:rgba(255,255,255,.92);color:#172b49;border-color:#e3eaf4;box-shadow:0 5px 24px rgba(31,58,98,.045);backdrop-filter:blur(16px)}
+#home .brand,.dash-head .brand{color:#172b49}
+#home .brand small,.dash-head .brand small{color:#8190a5}
+#home .logo,.dash-head .logo{color:#fff;background:linear-gradient(140deg,#286ee6,#19a7a0);box-shadow:0 7px 18px #2878dc35}
+#home .hero{padding-top:76px;padding-bottom:72px;gap:55px}
+#home .tag{background:#eaf3ff;color:#2864b5;border:1px solid #d6e7ff}
+#home h1{color:#172b49;letter-spacing:-1px}
+#home h1 span{background:linear-gradient(90deg,#286ee6,#17a7a0);-webkit-background-clip:text}
+#home .hero p,#home .section-desc{color:#71819a}
+#home .preview{background:linear-gradient(145deg,#fff,#f1f7ff);border:1px solid #e0eaf7;box-shadow:0 28px 75px rgba(36,75,130,.13);transform:rotate(-1deg)}
+#home .preview-title{color:#1b3556}
+#home .stat{background:#f5f8fd;border:1px solid #e4ecf6}
+#home .stat b{color:#286ee6}
+#home .message{background:#f1f7ff;border:1px solid #e1ebf8}
+#home .message b{color:#1d3554}
+#home .message-icon{width:44px;height:44px;display:grid;place-items:center;background:#e1efff;color:#286ee6;border-radius:14px}
+#home .message-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#home .section{padding-top:60px;padding-bottom:60px}
+#home .section-title{color:#172b49;font-weight:850}
+#home .feature{background:#fff;border:1px solid #e5ecf5;border-radius:20px;box-shadow:0 8px 26px rgba(31,58,98,.045);padding:24px;transition:transform .2s,box-shadow .2s,border-color .2s}
+#home .feature:hover{transform:translateY(-4px);border-color:#b9d4fa;box-shadow:0 16px 35px rgba(31,83,150,.1)}
+#home .feature-icon{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#edf4ff,#e7f8f5);color:#286ee6;margin-bottom:17px}
+#home .feature-icon svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#home .feature h3{color:#1b3554;font-weight:800}
+#home .feature p{color:#71819a}
+#home .footer{border-color:#e3eaf4;color:#8492a7}
+.auth,.profile-panel{background:var(--pv-surface);color:var(--pv-ink);border-color:var(--pv-line);box-shadow:0 24px 80px rgba(20,45,82,.16)}
+.auth-head p,.profile-meta,.panel-head small,.field-hint{color:var(--pv-muted)}
+.field label,.profile-form label{color:var(--pv-muted)}
+.field input,.profile-form input,.profile-form textarea,.add-contact-form input{background:var(--pv-surface-soft);color:var(--pv-ink);border:1px solid var(--pv-line);border-radius:12px}
+.field input:focus,.profile-form input:focus,.profile-form textarea:focus{border-color:var(--pv-blue);box-shadow:0 0 0 3px #2878dc18}
+.menu-trigger,.panel-close{background:var(--pv-surface-soft);color:var(--pv-ink);border-color:var(--pv-line)}
+.more-menu{background:var(--pv-surface);border-color:var(--pv-line);box-shadow:0 16px 40px rgba(20,45,82,.14)}
+.more-menu button{color:var(--pv-ink)}
+.more-menu button:hover{background:var(--pv-surface-soft)}
+body:not(.light-mode) #home .nav,body:not(.light-mode) .dash-head{background:rgba(20,35,58,.94);color:#edf4ff;border-color:#2b3d58}
+body:not(.light-mode) #home .brand,body:not(.light-mode) .dash-head .brand,body:not(.light-mode) #home h1,body:not(.light-mode) #home .section-title{color:#edf4ff}
+body:not(.light-mode) #home .preview{background:linear-gradient(145deg,#192c47,#14233a);border-color:#2b3d58}
+body:not(.light-mode) #home .preview-title,body:not(.light-mode) #home .feature h3{color:#edf4ff}
+body:not(.light-mode) #home .stat,body:not(.light-mode) #home .message,body:not(.light-mode) #home .feature{background:#192b45;border-color:#2b3d58}
+body:not(.light-mode) #home .message b,body:not(.light-mode) #home .feature p{color:#9aabc2}
+body:not(.light-mode) #home .footer{border-color:#2b3d58}
+body:not(.light-mode) .auth,body:not(.light-mode) .profile-panel{background:#14233a;color:#edf4ff;border-color:#2b3d58}
+body:not(.light-mode) .field input,body:not(.light-mode) .profile-form input,body:not(.light-mode) .profile-form textarea,body:not(.light-mode) .add-contact-form input{background:#0d1729;color:#edf4ff;border-color:#2b3d58}
+@media(max-width:800px){#home .hero{padding:48px 6% 55px;gap:30px}#home .preview{transform:none}}
+@media(max-width:520px){#home .nav{height:66px;padding:0 5%}#home .hero{padding:38px 6% 45px}#home .section{padding:42px 6%}#home .feature{padding:19px}}
