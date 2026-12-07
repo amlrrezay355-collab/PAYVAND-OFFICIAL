@@ -95,6 +95,9 @@ async function mountMessengerHub(){
   tabs.addEventListener("click",e=>{const b=e.target.closest("[data-kind]");if(!b)return;tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));const run=tabs._renderKind;if(run)run(b.dataset.kind).catch(err=>{list.textContent=err.message})});
   tabs.dataset.ready="1";
  }
+ let managerLink=$p("pvClassManageLink");
+ if(manager()&&!managerLink){managerLink=document.createElement("button");managerLink.id="pvClassManageLink";managerLink.type="button";managerLink.className="pv-class-manage-link";managerLink.textContent="⚙ مدیریت اعضا و نمایندگان کلاس‌ها";managerLink.addEventListener("click",()=>go("classes"));tabs.insertAdjacentElement("afterend",managerLink)}
+ if(!manager()&&managerLink)managerLink.remove();
  let data={contacts:[],conversations:[],groups:[],channels:[],classes:[]};
  try{
   const [contacts,conversations,groups,channels,classes]=await Promise.all([
