@@ -291,7 +291,9 @@ async function ensurePlatformTables(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, answers_json TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS school_quiz_events(id INTEGER PRIMARY KEY AUTOINCREMENT,quiz_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS school_quiz_events(id INTEGER PRIMARY KEY AUTOINCREMENT,quiz_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,subject TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
   ]);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -900,6 +902,35 @@ async function handleApi(request, env) {
     }
 
     await ensurePlatformTables(env);
+
+    if(path==="/api/platform/support"&&method==="GET"){
+      const isCreator=["creator","owner"].includes(String(me.role||"").toLowerCase());
+      const tickets=await env.DB.prepare("SELECT t.id,t.user_id AS userId,t.subject,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt,u.full_name AS fullName,u.username FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE (?=1 OR t.user_id=?) ORDER BY CASE WHEN t.status='open' THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 200").bind(isCreator?1:0,me.id).all();
+      const messages=await env.DB.prepare("SELECT m.id,m.ticket_id AS ticketId,m.sender_id AS senderId,m.body,m.created_at AS createdAt,u.full_name AS senderName,CASE WHEN u.role IN ('creator','owner') THEN 1 ELSE 0 END AS isStaff FROM support_messages m JOIN users u ON u.id=m.sender_id JOIN support_tickets t ON t.id=m.ticket_id WHERE (?=1 OR t.user_id=?) ORDER BY m.id ASC").bind(isCreator?1:0,me.id).all();
+      return json({success:true,tickets:tickets.results||[],messages:messages.results||[],isCreator});
+    }
+    if(path==="/api/platform/support"&&method==="POST"){
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const subject=String(b.subject||"").trim(),body=String(b.body||"").trim();
+      if(subject.length<3||subject.length>120||body.length<5||body.length>4000)return json({success:false,message:"موضوع باید ۳ تا ۱۲۰ نویسه و متن پیام ۵ تا ۴۰۰۰ نویسه باشد."},400);
+      const saved=await env.DB.prepare("INSERT INTO support_tickets(user_id,subject,status) VALUES(?,?,'open')").bind(me.id,subject).run();
+      const ticketId=Number(saved.meta.last_row_id);
+      await env.DB.prepare("INSERT INTO support_messages(ticket_id,sender_id,body) VALUES(?,?,?)").bind(ticketId,me.id,body).run();
+      return json({success:true,ticketId,message:"درخواست پشتیبانی ثبت شد."},201);
+    }
+    const supportMessageRoute=path.match(/^\/api\/platform\/support\/(\d+)\/messages$/);
+    if(supportMessageRoute&&method==="POST"){
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const body=String(b.body||"").trim();
+      if(body.length<2||body.length>4000)return json({success:false,message:"متن پیام باید بین ۲ تا ۴۰۰۰ نویسه باشد."},400);
+      const ticketId=Number(supportMessageRoute[1]),ticket=await env.DB.prepare("SELECT id,user_id,status FROM support_tickets WHERE id=?").bind(ticketId).first();
+      if(!ticket)return json({success:false,message:"درخواست پشتیبانی پیدا نشد."},404);
+      const isCreator=["creator","owner"].includes(String(me.role||"").toLowerCase());
+      if(!isCreator&&Number(ticket.user_id)!==Number(me.id))return json({success:false,message:"به این درخواست دسترسی نداری."},403);
+      await env.DB.prepare("INSERT INTO support_messages(ticket_id,sender_id,body) VALUES(?,?,?)").bind(ticketId,me.id,body).run();
+      await env.DB.prepare("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(isCreator?"answered":"open",ticketId).run();
+      return json({success:true,message:"پیام پشتیبانی ثبت شد."});
+    }
 
     if (method === "GET" && path === "/api/platform/overview") {
       const [classes, assignments, announcements, library, unread] = await Promise.all([
