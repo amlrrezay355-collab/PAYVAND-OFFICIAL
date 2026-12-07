@@ -1255,6 +1255,7 @@ async function handleApi(request, env) {
       const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy,q.due_at AS dueAt
         FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد یا دسترسی نداری."},404);
+      if(quiz.dueAt&&Date.parse(quiz.dueAt)<=Date.now()&&quiz.createdBy!==me.id)return json({success:false,message:"مهلت این آزمون به پایان رسیده است."},410);
       const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson,question_type AS type FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
       return json({success:true,quiz,questions:(qs.results||[]).map(q=>({id:q.id,prompt:q.prompt,type:q.type||"mcq",options:JSON.parse(q.optionsJson||"[]")}))});
     }
