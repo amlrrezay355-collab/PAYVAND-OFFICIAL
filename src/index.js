@@ -1152,8 +1152,7 @@ async function handleApi(request, env) {
       const locked=await env.DB.prepare(`SELECT q.id,q.title,q.due_at AS dueAt FROM school_quizzes q
         JOIN platform_class_members m ON m.class_id=q.class_id AND m.user_id=?
         WHERE q.due_at IS NOT NULL AND julianday(q.created_at)<=julianday('now') AND julianday(q.due_at)>julianday('now')
-        AND NOT EXISTS(SELECT 1 FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=?)
-        ORDER BY julianday(q.due_at) LIMIT 1`).bind(me.id,me.id).first();
+        ORDER BY julianday(q.due_at) LIMIT 1`).bind(me.id).first();
       if(locked)return json({success:false,locked:true,exam:{id:locked.id,title:locked.title,dueAt:locked.dueAt},message:"تا پایان آزمون فعال کلاس، کتابخانه موقتاً در دسترس نیست."},423);
       const rows=await env.DB.prepare("SELECT id,title,description,category,resource_url AS url,created_at AS createdAt FROM digital_library ORDER BY id DESC LIMIT 200").all();
       return json({success:true,items:rows.results||[]});
@@ -1210,7 +1209,7 @@ async function handleApi(request, env) {
       const questions=Array.isArray(b.questions)?b.questions:[],dueAt=String(b.dueAt||"").trim(),durationMinutes=Number(b.durationMinutes||30);
       if(title.length<2||title.length>120||description.length>1000||!classId||questions.length<1||questions.length>50||!dueAt||!Number.isFinite(Date.parse(dueAt))||Date.parse(dueAt)<=Date.now()||!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>240)return json({success:false,message:"عنوان، کلاس، مهلت، مدت یا تعداد سؤال‌ها معتبر نیست."},400);
       if(classId){
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=? AND m.member_role='teacher'))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
       }
       const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by,due_at,duration_minutes) VALUES(?,?,?,?,?,?)").bind(title,description,classId,me.id,new Date(Date.parse(dueAt)).toISOString(),durationMinutes).run();
@@ -1237,6 +1236,17 @@ async function handleApi(request, env) {
       const questions=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
       const attempts=await env.DB.prepare("SELECT a.id,a.user_id AS userId,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt,u.full_name AS studentName,u.username FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC").bind(quizId).all();
       return json({success:true,quiz,questions:(questions.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(attempts.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
+    }
+    const quizResults=path.match(/^\/api\/platform\/quizzes\/(\d+)\/results$/);
+    if(quizResults&&method==="GET"){
+      const quizId=Number(quizResults[1]);
+      const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_quizzes q JOIN school_classes c ON c.id=q.class_id
+        WHERE q.id=? AND (q.created_by=? OR c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=? AND m.member_role='teacher'))`).bind(quizId,me.id,me.id,isPlatformManager(me)?1:0,me.id).first();
+      if(!allowed)return json({success:false,message:"فقط معلم همین کلاس یا مدیر می‌تواند پاسخ‌ها را بررسی کند."},403);
+      const rows=await env.DB.prepare(`SELECT a.user_id AS userId,u.full_name AS studentName,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt
+        FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC`).bind(quizId).all();
+      const qs=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
+      return json({success:true,questions:(qs.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(rows.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
     }
     const quizDetail=path.match(/^\/api\/platform\/quizzes\/(\d+)$/);
     if(quizDetail&&method==="GET"){
