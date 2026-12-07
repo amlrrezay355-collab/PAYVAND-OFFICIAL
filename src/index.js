@@ -283,10 +283,10 @@ async function ensurePlatformTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quizzes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', class_id INTEGER, created_by INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', class_id INTEGER, created_by INTEGER NOT NULL, due_at TEXT, duration_minutes INTEGER NOT NULL DEFAULT 30, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_questions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, prompt TEXT NOT NULL, options_json TEXT NOT NULL, correct_index INTEGER NOT NULL
+      id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, prompt TEXT NOT NULL, options_json TEXT NOT NULL DEFAULT '[]', correct_index INTEGER NOT NULL DEFAULT -1, question_type TEXT NOT NULL DEFAULT 'mcq'
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, answers_json TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -301,7 +301,7 @@ async function ensurePlatformTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_group_admins(group_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(group_id,user_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_channel_admins(channel_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(channel_id,user_id))")
   ]);
-  const additions={platform_class_members:{joined_at:"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",member_role:"TEXT NOT NULL DEFAULT 'student'"},school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
+  const additions={platform_class_members:{joined_at:"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",member_role:"TEXT NOT NULL DEFAULT 'student'"},school_quizzes:{due_at:"TEXT",duration_minutes:"INTEGER NOT NULL DEFAULT 30"},school_quiz_questions:{question_type:"TEXT NOT NULL DEFAULT 'mcq'"},school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
   for(const [table,cols] of Object.entries(additions)){const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();const names=new Set((info.results||[]).map(x=>x.name));for(const [col,def] of Object.entries(cols)){if(!names.has(col))await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+col+" "+def).run();}}
   // Preserve old memberships while isolating platform classes from legacy foreign keys.
   const legacyInfo=await env.DB.prepare("PRAGMA table_info(class_members)").all();
@@ -1149,6 +1149,12 @@ async function handleApi(request, env) {
     }
 
     if (method === "GET" && path === "/api/platform/library") {
+      const locked=await env.DB.prepare(`SELECT q.id,q.title,q.due_at AS dueAt FROM school_quizzes q
+        JOIN platform_class_members m ON m.class_id=q.class_id AND m.user_id=?
+        WHERE q.due_at IS NOT NULL AND julianday(q.created_at)<=julianday('now') AND julianday(q.due_at)>julianday('now')
+        AND NOT EXISTS(SELECT 1 FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=?)
+        ORDER BY julianday(q.due_at) LIMIT 1`).bind(me.id,me.id).first();
+      if(locked)return json({success:false,locked:true,exam:{id:locked.id,title:locked.title,dueAt:locked.dueAt},message:"تا پایان آزمون فعال کلاس، کتابخانه موقتاً در دسترس نیست."},423);
       const rows=await env.DB.prepare("SELECT id,title,description,category,resource_url AS url,created_at AS createdAt FROM digital_library ORDER BY id DESC LIMIT 200").all();
       return json({success:true,items:rows.results||[]});
     }
@@ -1188,33 +1194,36 @@ async function handleApi(request, env) {
 
 
     if (method === "GET" && path === "/api/platform/quizzes") {
-      const rows=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_at AS createdAt,
+      const rows=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.due_at AS dueAt,q.duration_minutes AS durationMinutes,q.created_at AS createdAt,
         u.full_name AS teacherName,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
+        EXISTS(SELECT 1 FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=?) AS submitted,
         (SELECT score*1.0/NULLIF(total,0) FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=? ORDER BY a.id DESC LIMIT 1) AS lastScore
         FROM school_quizzes q JOIN users u ON u.id=q.created_by
         WHERE q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?)
-        ORDER BY q.id DESC`).bind(me.id,me.id,me.id).all();
+        ORDER BY q.id DESC`).bind(me.id,me.id,me.id,me.id).all();
       return json({success:true,quizzes:rows.results||[]});
     }
     if (method === "POST" && path === "/api/platform/quizzes") {
       if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند آزمون بسازد."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const title=String(b.title||"").trim(),description=String(b.description||"").trim(),classId=b.classId?Number(b.classId):null;
-      const questions=Array.isArray(b.questions)?b.questions:[];
-      if(title.length<2||title.length>120||description.length>1000||questions.length<1||questions.length>50)return json({success:false,message:"عنوان یا تعداد سؤال‌ها معتبر نیست."},400);
+      const questions=Array.isArray(b.questions)?b.questions:[],dueAt=String(b.dueAt||"").trim(),durationMinutes=Number(b.durationMinutes||30);
+      if(title.length<2||title.length>120||description.length>1000||!classId||questions.length<1||questions.length>50||!dueAt||!Number.isFinite(Date.parse(dueAt))||Date.parse(dueAt)<=Date.now()||!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>240)return json({success:false,message:"عنوان، کلاس، مهلت، مدت یا تعداد سؤال‌ها معتبر نیست."},400);
       if(classId){
         const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
       }
-      const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by) VALUES(?,?,?,?)").bind(title,description,classId,me.id).run();
+      const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by,due_at,duration_minutes) VALUES(?,?,?,?,?,?)").bind(title,description,classId,me.id,new Date(Date.parse(dueAt)).toISOString(),durationMinutes).run();
       const statements=[];
       for(const q of questions){
-        const prompt=String(q.prompt||"").trim(),options=Array.isArray(q.options)?q.options.map(x=>String(x).trim()):[],correct=Number(q.correctIndex);
-        if(prompt.length<2||prompt.length>500||options.length<2||options.length>6||options.some(x=>!x||x.length>180)||!Number.isInteger(correct)||correct<0||correct>=options.length){
+        const prompt=String(q.prompt||"").trim(),type=String(q.type||"mcq"),options=Array.isArray(q.options)?q.options.map(x=>String(x).trim()):[],correct=Number(q.correctIndex);
+        const validMcq=type==="mcq"&&options.length>=2&&options.length<=6&&!options.some(x=>!x||x.length>180)&&Number.isInteger(correct)&&correct>=0&&correct<options.length;
+        const validEssay=type==="essay"&&options.length===0;
+        if(prompt.length<2||prompt.length>500||(!validMcq&&!validEssay)){
           await env.DB.prepare("DELETE FROM school_quizzes WHERE id=?").bind(saved.meta.last_row_id).run();
           return json({success:false,message:"یکی از سؤال‌ها یا گزینه‌ها معتبر نیست."},400);
         }
-        statements.push(env.DB.prepare("INSERT INTO school_quiz_questions(quiz_id,prompt,options_json,correct_index) VALUES(?,?,?,?)").bind(saved.meta.last_row_id,prompt,JSON.stringify(options),correct));
+        statements.push(env.DB.prepare("INSERT INTO school_quiz_questions(quiz_id,prompt,options_json,correct_index,question_type) VALUES(?,?,?,?,?)").bind(saved.meta.last_row_id,prompt,JSON.stringify(options),type==="mcq"?correct:-1,type));
       }
       if(statements.length)await env.DB.batch(statements);
       return json({success:true,id:saved.meta.last_row_id,message:"آزمون ساخته شد."},201);
@@ -1225,22 +1234,26 @@ async function handleApi(request, env) {
       const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy
         FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد یا دسترسی نداری."},404);
-      const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
-      return json({success:true,quiz,questions:(qs.results||[]).map(q=>({id:q.id,prompt:q.prompt,options:JSON.parse(q.optionsJson)}))});
+      const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson,question_type AS type FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
+      return json({success:true,quiz,questions:(qs.results||[]).map(q=>({id:q.id,prompt:q.prompt,type:q.type||"mcq",options:JSON.parse(q.optionsJson||"[]")}))});
     }
     if(quizDetail&&method==="POST"){
       const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
-      const canAttempt=await env.DB.prepare(`SELECT 1 AS ok FROM school_quizzes q
-        WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(
-          SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?
-        ))`).bind(quizId,me.id,me.id).first();
-      if(!canAttempt)return json({success:false,message:"به این آزمون دسترسی نداری."},403);
-      const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
+      const quiz=await env.DB.prepare(`SELECT q.id,q.class_id AS classId,q.created_by AS createdBy,q.due_at AS dueAt
+        FROM school_quizzes q WHERE q.id=? AND EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?)`).bind(quizId,me.id).first();
+      if(!quiz)return json({success:false,message:"این آزمون برای کلاس شما نیست."},403);
+      if(quiz.dueAt&&Date.parse(quiz.dueAt)<=Date.now())return json({success:false,message:"مهلت این آزمون به پایان رسیده است."},410);
+      if(await env.DB.prepare("SELECT 1 FROM school_quiz_attempts WHERE quiz_id=? AND user_id=?").bind(quizId,me.id).first())return json({success:false,message:"پاسخ این آزمون قبلاً ثبت شده است."},409);
+      const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex,question_type AS type FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
       if(!qs.results?.length)return json({success:false,message:"سؤال‌های آزمون پیدا نشد."},404);
-      const answers=b.answers&&typeof b.answers==="object"?b.answers:{},clean={};let score=0;
-      for(const q of qs.results){const value=Number(answers[q.id]);if(Number.isInteger(value)){clean[q.id]=value;if(value===q.correctIndex)score++;}}
-      await env.DB.prepare("INSERT INTO school_quiz_attempts(quiz_id,user_id,score,total,answers_json) VALUES(?,?,?,?,?)").bind(quizId,me.id,score,qs.results.length,JSON.stringify(clean)).run();
-      return json({success:true,score,total:qs.results.length,message:"پاسخ‌ها ثبت شد."});
+      const answers=b.answers&&typeof b.answers==="object"?b.answers:{},clean={};let score=0,autoTotal=0;
+      for(const q of qs.results){
+        if(q.type==="essay"){const value=String(answers[q.id]||"").trim();if(value)clean[q.id]=value.slice(0,5000);}
+        else {const value=Number(answers[q.id]);if(Number.isInteger(value)&&value>=0){clean[q.id]=value;autoTotal++;if(value===q.correctIndex)score++;}}
+      }
+      if(Object.keys(clean).length!==qs.results.length)return json({success:false,message:"لطفاً به همه سؤال‌ها پاسخ بده."},400);
+      await env.DB.prepare("INSERT INTO school_quiz_attempts(quiz_id,user_id,score,total,answers_json) VALUES(?,?,?,?,?)").bind(quizId,me.id,score,autoTotal,JSON.stringify(clean)).run();
+      return json({success:true,score,total:autoTotal,essayCount:qs.results.filter(q=>q.type==="essay").length,message:"پاسخ‌ها ثبت شد. سؤال‌های تشریحی پس از بررسی معلم نمره می‌گیرند."});
     }
     {
     const siteCreator=String(me.role||"").toLowerCase()==="creator";
