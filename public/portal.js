@@ -109,7 +109,8 @@ async function mountMessengerHub(){
    try{
     if(kind==="contact")startConversation(item.username,item.fullName);
     else if(kind==="conversation")openConversation(item.id,item.otherName||item.title||"گفت‌وگو",item.otherUsername||"");
-    else if(kind==="group"||kind==="class")await showGroupChat(item.id||item.groupId);
+    else if(kind==="group")await showGroupChat(item.id);
+    else if(kind==="class"){if(!item.groupId)throw Error("گروه گفت‌وگوی این کلاس هنوز ساخته نشده است.");await showGroupChat(item.groupId)}
     else if(kind==="channel"){
      const goBtn=document.createElement("button");goBtn.type="button";goBtn.dataset.openChannel=String(item.id);goBtn.dataset.channelTitle=item.title;goBtn.hidden=true;sidebar.append(goBtn);goBtn.click();goBtn.remove();
     }
