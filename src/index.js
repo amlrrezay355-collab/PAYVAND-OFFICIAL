@@ -1195,7 +1195,7 @@ async function handleApi(request, env) {
 
     if (method === "GET" && path === "/api/platform/quizzes") {
       const rows=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.due_at AS dueAt,q.duration_minutes AS durationMinutes,q.created_at AS createdAt,
-        u.full_name AS teacherName,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
+        u.full_name AS teacherName,q.created_by AS createdBy,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
         EXISTS(SELECT 1 FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=?) AS submitted,
         (SELECT score*1.0/NULLIF(total,0) FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=? ORDER BY a.id DESC LIMIT 1) AS lastScore
         FROM school_quizzes q JOIN users u ON u.id=q.created_by
@@ -1228,6 +1228,16 @@ async function handleApi(request, env) {
       if(statements.length)await env.DB.batch(statements);
       return json({success:true,id:saved.meta.last_row_id,message:"آزمون ساخته شد."},201);
     }
+    const quizResults=path.match(/^\/api\/platform\/quizzes\/(\d+)\/results$/);
+    if(quizResults&&method==="GET"){
+      const quizId=Number(quizResults[1]);
+      const quiz=await env.DB.prepare("SELECT id,title,created_by AS createdBy FROM school_quizzes WHERE id=?").bind(quizId).first();
+      if(!quiz)return json({success:false,message:"آزمون پیدا نشد."},404);
+      if(!isPlatformManager(me)&&Number(quiz.createdBy)!==Number(me.id))return json({success:false,message:"فقط معلم سازنده یا مدیر می‌تواند پاسخ‌ها را ببیند."},403);
+      const questions=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
+      const attempts=await env.DB.prepare("SELECT a.id,a.user_id AS userId,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt,u.full_name AS studentName,u.username FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC").bind(quizId).all();
+      return json({success:true,quiz,questions:(questions.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(attempts.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
+    }
     const quizDetail=path.match(/^\/api\/platform\/quizzes\/(\d+)$/);
     if(quizDetail&&method==="GET"){
       const quizId=Number(quizDetail[1]);
@@ -1244,12 +1254,12 @@ async function handleApi(request, env) {
       if(!quiz)return json({success:false,message:"این آزمون برای کلاس شما نیست."},403);
       if(quiz.dueAt&&Date.parse(quiz.dueAt)<=Date.now())return json({success:false,message:"مهلت این آزمون به پایان رسیده است."},410);
       if(await env.DB.prepare("SELECT 1 FROM school_quiz_attempts WHERE quiz_id=? AND user_id=?").bind(quizId,me.id).first())return json({success:false,message:"پاسخ این آزمون قبلاً ثبت شده است."},409);
-      const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex,question_type AS type FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
+      const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex,question_type AS type,options_json AS optionsJson FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
       if(!qs.results?.length)return json({success:false,message:"سؤال‌های آزمون پیدا نشد."},404);
       const answers=b.answers&&typeof b.answers==="object"?b.answers:{},clean={};let score=0,autoTotal=0;
       for(const q of qs.results){
         if(q.type==="essay"){const value=String(answers[q.id]||"").trim();if(value)clean[q.id]=value.slice(0,5000);}
-        else {const value=Number(answers[q.id]);if(Number.isInteger(value)&&value>=0){clean[q.id]=value;autoTotal++;if(value===q.correctIndex)score++;}}
+        else {const value=Number(answers[q.id]),options=JSON.parse(q.optionsJson||"[]");if(Number.isInteger(value)&&value>=0&&value<options.length){clean[q.id]=value;autoTotal++;if(value===q.correctIndex)score++;}}
       }
       if(Object.keys(clean).length!==qs.results.length)return json({success:false,message:"لطفاً به همه سؤال‌ها پاسخ بده."},400);
       await env.DB.prepare("INSERT INTO school_quiz_attempts(quiz_id,user_id,score,total,answers_json) VALUES(?,?,?,?,?)").bind(quizId,me.id,score,autoTotal,JSON.stringify(clean)).run();
