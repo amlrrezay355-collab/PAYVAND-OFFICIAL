@@ -1149,7 +1149,7 @@ async function handleApi(request, env) {
     }
     if(path==="/api/platform/daily-tasks"&&method==="GET"){
       const day=iranDayKey(),cid=Number(url.searchParams.get("classId"))||0,isManager=isPlatformManager(me);
-      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key IN (?,?) AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,iranNextDayKey(),cid,cid,isManager?1:0,me.id).all();
+      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_by AS createdBy,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key IN (?,?) AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,iranNextDayKey(),cid,cid,isManager?1:0,me.id).all();
       const classes=await env.DB.prepare("SELECT c.id,c.name,r.user_id AS representativeId FROM school_classes c LEFT JOIN class_representatives r ON r.class_id=c.id WHERE (?=1 OR r.user_id=?) ORDER BY c.name").bind(isManager?1:0,me.id).all();
       return json({success:true,dayKey:day,nextDayKey:iranNextDayKey(),tasks:rows.results||[],classes:classes.results||[]});
     }
@@ -1165,6 +1165,16 @@ async function handleApi(request, env) {
       return json({success:true,dayKey:day,message:"تکلیف روز آینده ثبت شد."});
     }
     
+    const dailyTaskDelete=path.match(/^\/api\/platform\/daily-tasks\/(\d+)$/);
+    if(dailyTaskDelete&&method==="DELETE"){
+      const id=Number(dailyTaskDelete[1]);
+      const task=await env.DB.prepare("SELECT created_by AS createdBy FROM daily_class_tasks WHERE id=?").bind(id).first();
+      if(!task)return json({success:false,message:"تکلیف پیدا نشد."},404);
+      if(!isPlatformManager(me)&&Number(task.createdBy)!==me.id)return json({success:false,message:"فقط ثبت‌کننده یا مدیر می‌تواند این تکلیف را حذف کند."},403);
+      await env.DB.prepare("DELETE FROM daily_task_submissions WHERE task_id=?").bind(id).run();
+      await env.DB.prepare("DELETE FROM daily_class_tasks WHERE id=?").bind(id).run();
+      return json({success:true,message:"تکلیف و پاسخ‌های آن حذف شد."});
+    }
     const ds=path.match(/^\/api\/platform\/daily-tasks\/(\d+)\/submissions$/);
     if(ds&&method==="POST"){
       const tid=Number(ds[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
@@ -1179,7 +1189,7 @@ async function handleApi(request, env) {
 
 
     if (method === "GET" && path === "/api/platform/announcements") {
-      const rows=await env.DB.prepare(`SELECT a.id,a.title,a.body,a.audience,a.class_id AS classId,a.created_at AS createdAt,
+      const rows=await env.DB.prepare(`SELECT a.id,a.title,a.body,a.audience,a.class_id AS classId,a.author_id AS authorId,a.created_at AS createdAt,
         u.full_name AS authorName,CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS isRead
         FROM school_announcements a JOIN users u ON u.id=a.author_id
         LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=?
@@ -1188,6 +1198,16 @@ async function handleApi(request, env) {
       return json({success:true,announcements:rows.results||[]});
     }
 
+    const announcementDelete=path.match(/^\/api\/platform\/announcements\/(\d+)$/);
+    if(announcementDelete&&method==="DELETE"){
+      const id=Number(announcementDelete[1]);
+      const row=await env.DB.prepare("SELECT author_id AS authorId FROM school_announcements WHERE id=?").bind(id).first();
+      if(!row)return json({success:false,message:"اعلان پیدا نشد."},404);
+      if(!isPlatformManager(me)&&Number(row.authorId)!==me.id)return json({success:false,message:"فقط ثبت‌کننده یا مدیر می‌تواند این اعلان را حذف کند."},403);
+      await env.DB.prepare("DELETE FROM announcement_reads WHERE announcement_id=?").bind(id).run();
+      await env.DB.prepare("DELETE FROM school_announcements WHERE id=?").bind(id).run();
+      return json({success:true,message:"اعلان حذف شد."});
+    }
     const announcementRead=path.match(/^\/api\/platform\/announcements\/(\d+)\/read$/);
     if(announcementRead&&method==="POST"){
       const id=Number(announcementRead[1]);
