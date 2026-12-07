@@ -78,7 +78,62 @@ function drawNav(){
   b.addEventListener("click",()=>go(key));navEl.append(b);
  });
 }
-async function go(key){if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();return}
+async function mountMessengerHub(){
+ const sidebar=document.querySelector("#portalMessages .chat-sidebar");
+ const list=$p("conversationList");
+ if(!sidebar||!list)return;
+ let tabs=$p("pvMessengerTabs");
+ if(!tabs){
+  tabs=document.createElement("div");tabs.id="pvMessengerTabs";tabs.className="pv-messenger-tabs";
+  sidebar.querySelector(".messenger-search")?.insertAdjacentElement("afterend",tabs);
+  const caption=sidebar.querySelector(".list-caption");if(caption)caption.textContent="فهرست ارتباطات";
+  list.classList.add("pv-unified-list");
+ }
+ const kinds=[["all","همه"],["contacts","مخاطبین"],["groups","گروه‌ها"],["channels","کانال‌ها"],["classes","کلاس‌ها"]];
+ if(!tabs.dataset.ready){
+  tabs.innerHTML=kinds.map(([id,label],i)=>'<button type="button" data-kind="'+id+'" class="'+(i===0?"active":"")+'">'+label+'</button>').join("");
+  tabs.addEventListener("click",e=>{const b=e.target.closest("[data-kind]");if(!b)return;tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));renderKind(b.dataset.kind).catch(err=>{list.textContent=err.message})});
+  tabs.dataset.ready="1";
+ }
+ let data={contacts:[],conversations:[],groups:[],channels:[],classes:[]};
+ try{
+  const [contacts,conversations,groups,channels,classes]=await Promise.all([
+   getApi("/api/contacts"),getApi("/api/conversations"),request("groups"),request("channels"),request("classes")
+  ]);
+  data={contacts:contacts.contacts||[],conversations:conversations.conversations||[],groups:groups.groups||[],channels:channels.channels||[],classes:classes.classes||[]};
+ }catch(err){list.textContent="دریافت فهرست ارتباطات ناموفق بود: "+err.message;return}
+ function row(title,sub,kind,item,icon){
+  const b=document.createElement("button");b.type="button";b.className="pv-unified-item";b.innerHTML='<span class="pv-unified-avatar">'+esc(icon)+'</span><span class="pv-unified-meta"><b>'+esc(title)+'</b><small>'+esc(sub||"")+'</small></span><span class="pv-unified-arrow">‹</span>';
+  b.dataset.search=(title+" "+(sub||"")).toLowerCase();
+  b.addEventListener("click",async()=>{
+   try{
+    if(kind==="contact")startConversation(item.username,item.fullName);
+    else if(kind==="conversation")openConversation(item.id,item.otherName||item.title||"گفت‌وگو",item.otherUsername||"");
+    else if(kind==="group"||kind==="class")await showGroupChat(item.id||item.groupId);
+    else if(kind==="channel"){
+     const goBtn=document.createElement("button");goBtn.type="button";goBtn.dataset.openChannel=String(item.id);goBtn.dataset.channelTitle=item.title;goBtn.hidden=true;sidebar.append(goBtn);goBtn.click();goBtn.remove();
+    }
+   }catch(err){alert(err.message)}
+  });
+  list.append(b);
+ }
+ async function renderKind(kind){
+  list.textContent="";
+  if(kind==="all"||kind==="contacts"){
+   const conversations=data.conversations,by=new Set(conversations.map(x=>String(x.otherUsername||"").toLowerCase()));
+   if(kind==="all")conversations.forEach(x=>row(x.otherName||x.title||"گفت‌وگو",x.lastMessage||"گفت‌وگوی اخیر","conversation",x,"چ"));
+   data.contacts.filter(x=>kind==="contacts"||!by.has(String(x.username||"").toLowerCase())).forEach(x=>row(x.fullName,"@"+x.username,"contact",x,(x.fullName||"م").slice(0,1)));
+  }
+  if(kind==="all"||kind==="groups")data.groups.forEach(x=>row(x.title,(x.memberCount||0)+" عضو · گروه","group",x,"گ"));
+  if(kind==="all"||kind==="channels")data.channels.forEach(x=>row(x.title,(x.memberCount||0)+" دنبال‌کننده · کانال","channel",x,"ک"));
+  if(kind==="all"||kind==="classes")data.classes.forEach(x=>row(x.name,"کلاس آموزشی · "+(x.teacherName||"پیوند"),"class",x,"ص"));
+  if(!list.children.length)list.innerHTML='<div class="empty-state">در این بخش هنوز موردی وجود ندارد.</div>';
+ }
+ await renderKind(tabs.querySelector("button.active")?.dataset.kind||"all");
+ const search=$p("userSearch");
+ if(search&&!search.dataset.pvFilter){search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();list.querySelectorAll(".pv-unified-item").forEach(x=>x.style.display=!q||x.dataset.search.includes(q)?"flex":"none")});search.dataset.pvFilter="1"}
+}
+async function go(key){if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();await mountMessengerHub();return}
  $p("portalMessages").style.display="none";await render(key);}
 function page(title,desc,content){const w=$p("portalWorkspace");let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
@@ -137,7 +192,7 @@ async function render(key){
       const current=members.find(x=>x.isRepresentative);if(current)repUi+='<p class="portal-muted">نماینده فعلی: '+esc(current.fullName)+'</p><button class="btn secondary" data-remove-rep="'+c.id+'">عزل نماینده</button>';
      }catch(e){repUi='<p class="portal-muted">فهرست اعضا هنوز در دسترس نیست: '+esc(e.message)+'</p>'}
     }
-    classCards.push('<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(c.groupId?'<button class="btn primary" data-group="'+c.groupId+'">ورود به گفت‌وگوی کلاس</button>':"")+(teacher()?'<span class="portal-chip">کد عضویت: '+esc(c.joinCode)+'</span>':"")+repUi+'</article>');
+    classCards.push('<article class="portal-card"><h3>'+esc(c.name)+'</h3><p>'+esc(c.subject)+' · '+esc(c.description)+'</p><span class="portal-chip">مدرس: '+esc(c.teacherName)+'</span>'+(c.groupId?'<button class="btn primary" data-group="'+c.groupId+'">ورود به گفت‌وگوی کلاس</button>':"")+(teacher()?'<button type="button" class="portal-chip pv-code-toggle" data-class-code="'+esc(c.joinCode)+'" data-visible="0">نمایش کد عضویت</button>':"")+repUi+'</article>');
    }
    content+='<div class="portal-list">'+(classCards.join("")||empty("هنوز عضو کلاسی نیستی."))+'</div>';
   }else if(key==="groups"){
@@ -263,6 +318,7 @@ function bindActions(){
  const b=ev.target.closest("button");if(!b)return;
  try{
 
+ if(b.dataset.classCode!==undefined){const shown=b.dataset.visible==="1";b.dataset.visible=shown?"0":"1";b.textContent=shown?"نمایش کد عضویت":"کد عضویت: "+b.dataset.classCode;}
  if(b.dataset.addStudent){const userId=$p("add-student-"+b.dataset.addStudent).value;if(!userId)throw Error("ابتدا یک دانش‌آموز انتخاب کن.");b.disabled=true;try{const result=await request("classes/"+b.dataset.addStudent+"/members","POST",{userId:Number(userId),action:"add"});alert(result.message||"عضویت ثبت شد.");await go("classes")}finally{b.disabled=false}}
  if(b.dataset.removeStudent){await request("classes/"+b.dataset.removeStudent+"/members","POST",{userId:Number(b.dataset.userId),action:"remove"});alert("دانش‌آموز از کلاس برداشته شد.");go("classes")}
  if(b.dataset.setRep){await request("classes/"+b.dataset.setRep+"/representative","PUT",{userId:$p("rep-"+b.dataset.setRep).value});alert("نماینده کلاس تعیین شد.");go("classes")}
@@ -312,14 +368,7 @@ async function mount(user){
   const data=await response.json();
   if(data.success&&data.user)user=data.user;
  }catch(_){}
- if(user&&String(user.role||"").toLowerCase()==="student"){
-  try{
-   await request("claim-creator","POST",{});
-   const response=await fetch("/api/me",{credentials:"same-origin",cache:"no-store"});
-   const data=await response.json();
-   if(data.success&&data.user)user=data.user;
-  }catch(err){alert("فعال‌سازی حساب سازنده انجام نشد: "+(err?.message||"خطای نامشخص")+". لطفاً این پیام را برای پشتیبانی ارسال کن.");}
- }
+ // Ordinary student accounts must never attempt to claim the creator role.
  portalUser=user;shell();drawNav();bindActions();
  await go(["creator","owner"].includes(String(user?.role||"").toLowerCase())?"creator":"home");
 }
