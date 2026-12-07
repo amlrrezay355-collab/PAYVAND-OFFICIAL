@@ -162,6 +162,19 @@ async function ensureProfileTables(env) {
 
 
 let platformSchemaReady = false;
+
+async function addClassMember(db,classId,userId,memberRole){
+  const info=await db.prepare("PRAGMA table_info(class_members)").all();
+  const names=new Set((info.results||[]).map(c=>c.name));
+  const values={class_id:Number(classId),user_id:Number(userId)};
+  if(names.has("joined_at")) values.joined_at=new Date().toISOString();
+  if(names.has("member_role")) values.member_role=memberRole||"student";
+  if(names.has("role")) values.role=memberRole||"student";
+  const keys=Object.keys(values);
+  const sql="INSERT INTO class_members("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+") ON CONFLICT(class_id,user_id) DO NOTHING";
+  await db.prepare(sql).bind(...keys.map(k=>values[k])).run();
+}
+
 async function ensurePlatformTables(env) {
   if (platformSchemaReady) return;
   await env.DB.batch([
@@ -294,7 +307,7 @@ async function ensurePlatformTables(env) {
   if(defaultClassOwner){
     const defaults=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
     await env.DB.batch(defaults.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,defaultClassOwner.id,defaultClassOwner.id,name)));
-    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(defaultClassOwner.id,name)));
+    for(const [name] of defaults){const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE name=?").bind(name).first();if(cls)await addClassMember(env.DB,cls.id,defaultClassOwner.id,defaultClassOwner.role||"owner");}
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,?, ?,c.id FROM school_classes c WHERE c.name=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind("گروه گفت‌وگوی رسمی کلاس",defaultClassOwner.id,name)));
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN school_classes c ON c.id=g.class_id JOIN class_members m ON m.class_id=c.id WHERE c.name=?").bind(name)));
   }
@@ -898,7 +911,7 @@ async function handleApi(request, env) {
       if(seedOwner){
         const seeds=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
         await env.DB.batch(seeds.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,seedOwner.id,seedOwner.id,name)));
-        await env.DB.batch(seeds.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) SELECT id,? FROM school_classes WHERE name=?").bind(seedOwner.id,name)));
+        for(const [name] of seeds){const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE name=?").bind(name).first();if(cls)await addClassMember(env.DB,cls.id,seedOwner.id,seedOwner.role||"owner");}
       }
       await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").run();
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
@@ -918,7 +931,7 @@ async function handleApi(request, env) {
       let code=makeJoinCode();
       const saved=await env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) VALUES(?,?,?,?,?,?)")
         .bind(name,subject,description,code,me.id,me.id).run();
-      await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(saved.meta.last_row_id,me.id).run();
+      await addClassMember(env.DB,saved.meta.last_row_id,me.id,me.role||"teacher");
       const group=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) VALUES(?,?,?,?)").bind(name,"گروه گفت‌وگوی رسمی کلاس",me.id,saved.meta.last_row_id).run();
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.meta.last_row_id,me.id).run();
       return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code,groupId:group.meta.last_row_id},message:"کلاس و گروه گفت‌وگوی آن ساخته شدند."},201);
@@ -933,7 +946,7 @@ async function handleApi(request, env) {
         const other=await env.DB.prepare("SELECT c.name FROM class_members m JOIN school_classes c ON c.id=m.class_id WHERE m.user_id=? AND m.class_id<>? LIMIT 1").bind(me.id,c.id).first();
         if(other)return json({success:false,message:"حساب دانش‌آموز فقط می‌تواند عضو یک کلاس باشد. برای تغییر کلاس، از مدیر مدرسه بخواه."},409);
       }
-      await env.DB.prepare("INSERT OR IGNORE INTO class_members(class_id,user_id) VALUES(?,?)").bind(c.id,me.id).run();
+      await addClassMember(env.DB,c.id,me.id,me.role||"student");
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(me.id,c.id).run();
       return json({success:true,message:"به کلاس و گروه گفت‌وگوی آن پیوستی.",class:c});
     }
@@ -963,7 +976,8 @@ async function handleApi(request, env) {
         // Use a non-IGNORE insert so database constraint problems are surfaced
         // instead of silently turning into a misleading "membership not saved".
         try {
-          await env.DB.prepare("INSERT INTO class_members(class_id,user_id) VALUES(?,?) ON CONFLICT(class_id,user_id) DO UPDATE SET joined_at=CURRENT_TIMESTAMP").bind(cid,uid).run();
+          const target=await env.DB.prepare("SELECT role FROM users WHERE id=?").bind(uid).first();
+          await addClassMember(env.DB,cid,uid,target?.role||"student");
         } catch (insertError) {
           const existing=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
           if(!existing) return json({success:false,message:"ثبت عضویت در پایگاه داده با خطای محدودیت روبه‌رو شد؛ مدیر باید ساختار جدول اعضای کلاس را بررسی کند.",diagnostic:String(insertError?.message||insertError).slice(0,240)},500);
