@@ -147,20 +147,51 @@ async function go(key){const role=String(portalUser?.role||"student").toLowerCas
 function page(title,desc,content){const w=$p("portalWorkspace");if($p("portalMessages"))$p("portalMessages").style.display="none";let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";const role=String(portalUser?.role||"student").toLowerCase(),roleIcons={student:"book",representative:"task",teacher:"class",admin:"settings",school_admin:"settings",creator:"spark",owner:"spark",vip:"quiz"},roleNames={student:"فضای دانش‌آموز",representative:"فضای نماینده",teacher:"فضای معلم",admin:"فضای مدیر",school_admin:"فضای مدیر مدرسه",creator:"فضای سازنده",owner:"فضای سازنده",vip:"فضای ویژه"};el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p><div class="pv-role-mark">'+iconSvg(roleIcons[role]||"user",20)+'<span>'+esc(roleNames[role]||"فضای کاربری")+'</span></div></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
 
-function mountVirtualClassroom(area){
- const frame=area.querySelector("#pvMeetFrame");
- const status=area.querySelector("#pvMeetStatus");
- const setStatus=t=>{if(status)status.textContent=t};
- // Open the actual create/join meeting lobby instead of the provider homepage.
- const url="https://www.schooling.com/classroom/lobby.html";
- if(frame){
-  frame.innerHTML='<iframe title="ورود مستقیم به اتاق کلاس مجازی پیوند" src="'+url+'" allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-read; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:100%;min-height:520px;border:0;background:#fff"></iframe>';
- }
- area.querySelector("#pvReloadSchooling")?.addEventListener("click",()=>{
-  const f=frame?.querySelector("iframe");if(f)f.src=url;
-  setStatus("صفحه ورود مستقیم کلاس دوباره بارگذاری شد.");
+function loadJitsiApi(){
+ if(window.JitsiMeetExternalAPI)return Promise.resolve(window.JitsiMeetExternalAPI);
+ if(jitsiLoader)return jitsiLoader;
+ jitsiLoader=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src="https://meet.jit.si/external_api.js";script.async=true;
+  script.onload=()=>window.JitsiMeetExternalAPI?resolve(window.JitsiMeetExternalAPI):reject(new Error("کتابخانه کلاس مجازی بارگذاری نشد."));
+  script.onerror=()=>reject(new Error("ارتباط با سرویس کلاس مجازی برقرار نشد."));
+  document.head.appendChild(script);
  });
- setStatus("صفحه ساخت یا ورود به اتاق کلاس در حال بارگذاری است.");
+ return jitsiLoader;
+}
+async function mountVirtualClassroom(area){
+ const frame=area.querySelector("#pvMeetFrame"),status=area.querySelector("#pvMeetStatus"),roomTitle=area.querySelector("#pvRoomTitle");
+ const setStatus=t=>{if(status)status.textContent=t};
+ if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
+ const openRoom=async(id,name)=>{
+  if(!frame)return;
+  if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
+  frame.innerHTML='<div class="pv-meet-placeholder"><strong>در حال آماده‌سازی کلاس '+esc(name)+'</strong><span>اتاق اختصاصی این کلاس در حال اتصال است…</span></div>';
+  if(roomTitle)roomTitle.textContent=name;
+  setStatus("در حال اتصال به کلاس "+name+"…");
+  try{
+   const Jitsi=await loadJitsiApi();
+   if(!frame.isConnected)return;
+   frame.innerHTML="";
+   const roomName="PayvandSchoolClassroom-"+String(id)+"-Official";
+   activeJitsi=new Jitsi("meet.jit.si",{
+    roomName,width:"100%",height:"100%",parentNode:frame,lang:"fa",
+    userInfo:{displayName:String(portalUser?.fullName||portalUser?.username||"کاربر پیوند").slice(0,80)},
+    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,enableWelcomePage:false,prejoinConfig:{enabled:true}},
+    interfaceConfigOverwrite:{SHOW_JITSI_WATERMARK:false,SHOW_WATERMARK_FOR_GUESTS:false,SHOW_BRAND_WATERMARK:false,SHOW_POWERED_BY:false,DEFAULT_REMOTE_DISPLAY_NAME:"همکلاسی",TOOLBAR_BUTTONS:["microphone","camera","desktop","fullscreen","chat","raisehand","tileview","hangup"]}
+   });
+   activeJitsi.addListener("videoConferenceJoined",()=>setStatus("به کلاس "+name+" متصل شدی."));
+   activeJitsi.addListener("readyToClose",()=>setStatus("از کلاس خارج شدی."));
+   activeJitsi.addListener("errorOccurred",()=>setStatus("در اتصال کلاس مشکلی پیش آمد؛ دوباره تلاش کن."));
+  }catch(err){frame.innerHTML='<div class="pv-meet-placeholder"><strong>اتصال کلاس برقرار نشد</strong><span>'+esc(err.message)+'</span></div>';setStatus(err.message)}
+ };
+ area.querySelectorAll("[data-pv-room]").forEach(btn=>btn.addEventListener("click",()=>openRoom(btn.dataset.pvRoom,btn.dataset.pvRoomName||"کلاس")));
+ area.querySelector("#pvReloadSchooling")?.addEventListener("click",()=>{
+  if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
+  frame.innerHTML='<div class="pv-meet-placeholder"><strong>یک کلاس را انتخاب کن</strong><span>اتاق کلاس پس از انتخاب باز می‌شود.</span></div>';
+  if(roomTitle)roomTitle.textContent="هنوز کلاسی انتخاب نشده";
+  setStatus("فهرست کلاس‌ها آماده است؛ برای ورود، کلاس موردنظر را انتخاب کن.");
+ });
+ setStatus("برای ورود، یکی از کلاس‌های اختصاص‌یافته به خودت را انتخاب کن.");
 }
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
@@ -266,8 +297,11 @@ async function render(key){
    if(teacher())content+='<div class="portal-form"><h3 class="wide">ساخت آزمون جدید</h3>'+field("عنوان آزمون","quizTitle","مثلاً آزمون فصل اول")+textArea("توضیحات","quizDescription")+'<label>کلاس مقصد<select id="quizClass" required>'+selectableClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+field("آخرین مهلت ثبت پاسخ","quizDueAt","","datetime-local")+'<div class="wide"><h4>افزودن سؤال</h4></div><label>نوع سؤال<select id="quizQuestionType"><option value="mcq">تستی</option><option value="essay">تشریحی</option></select></label>'+field("متن سؤال","quizQuestion","صورت سؤال")+ '<label id="quizOptionsWrap">گزینه‌ها (هر گزینه در یک خط)<textarea id="quizOptions" placeholder="گزینه اول&#10;گزینه دوم&#10;گزینه سوم"></textarea></label>'+field("شماره گزینه صحیح","quizCorrect","۱","number")+'<div class="wide portal-actions">'+button("افزودن سؤال به آزمون","addQuizQuestionBtn","secondary")+'<span id="quizDraftCount" class="portal-chip">۰ سؤال آماده</span></div><div class="wide" id="quizDraftList"></div><div class="wide">'+button("انتشار آزمون برای کلاس","createQuizBtn")+'</div></div>';
    const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span>'+(q.dueAt?'<span class="portal-chip">پایان: '+esc(new Date(q.dueAt).toLocaleString("fa-IR"))+'</span>':"")+(q.canReview?'<button class="btn secondary" data-quiz-results="'+q.id+'">مشاهده پاسخ‌های دانش‌آموزان</button>':(q.submitted?'<span class="portal-chip">پاسخ ثبت شده</span>':(q.dueAt&&Date.parse(q.dueAt)<=Date.now()?'<span class="portal-chip">مهلت تمام شده</span>':'<button class="btn secondary" data-quiz="'+q.id+'">ورود به آزمون</button>')))+'</article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
   }else if(key==="virtualClass"){
-   title="کلاس مجازی";desc="کلاس آنلاین در محیط پیوند";
-   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>کلاس مجازی پیوند</h2><p>ساخت اتاق یا ورود به کلاس، مستقیم از همین صفحه.</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-room-actions"><button type="button" class="btn secondary" id="pvReloadSchooling">بارگذاری دوباره</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>در حال باز کردن صفحه ورود به کلاس</strong><span>ساخت اتاق و ورود به اتاق از همین قسمت انجام می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">در حال بارگذاری صفحه ورود مستقیم…</div><div class="pv-classroom-guide"><h3>راهنمای سریع استفاده از کلاس</h3><div class="pv-guide-grid"><article class="portal-card"><h4>۱. برای معلم</h4><ol><li>نام خود را در کادر «Your Name» وارد کن.</li><li>کادر «Room or Invitationcode» را خالی بگذار تا یک کد اتاق تازه ساخته شود.</li><li>روی «Go to Room» بزن و پس از ورود، کد دعوت اتاق را برای دانش‌آموزان همان کلاس بفرست.</li><li>برای تدریس، دسترسی دوربین و میکروفون را فقط در صورت نیاز و با اجازه مرورگر فعال کن.</li></ol></article><article class="portal-card"><h4>۲. برای دانش‌آموز</h4><ol><li>نام خود را در کادر «Your Name» بنویس.</li><li>کد دعوتی را که معلم فرستاده، در کادر «Room or Invitationcode» وارد کن.</li><li>روی «Go to Room» بزن تا وارد همان اتاق شوی.</li><li>میکروفون را هنگام صحبت روشن و در زمان گوش‌دادن خاموش نگه دار؛ طبق دستور معلم عمل کن.</li></ol></article></div><p class="portal-muted">نکته: معلم باید کد اتاق را از راه ارتباطی مدرسه برای اعضای همان کلاس بفرستد؛ کد را عمومی منتشر نکن.</p></div><p class="pv-classroom-note">این صفحه ورود مستقیم به بخش ساخت/پیوستن به اتاق است. ممکن است نشان سرویس میزبان داخل کلاس دیده شود و هنوز اتصال حساب‌های پیوند به نقش‌های معلم و دانش‌آموز انجام نشده است. برای ورود به اتاق، رمز عبور حساب پیوند را در این صفحه وارد نکن.</p></section>';
+   const d=await request("classes");const all=d.classes||[],role=String(portalUser?.role||"student").toLowerCase();
+   const visible=manager()?all:(role==="teacher"?all.filter(c=>Number(c.teacherId)===Number(portalUser.id)||c.isTeacher):all.filter(c=>c.isMember));
+   title="کلاس مجازی";desc="اتاق‌های آمادهٔ کلاس‌های ثبت‌شده";
+   const cards=visible.map(c=>'<button type="button" class="portal-card pv-classroom-class" data-pv-room="'+esc(c.id)+'" data-pv-room-name="'+esc(c.name)+'"><span class="pv-classroom-card-icon">'+iconSvg("video",25)+'</span><span><b>'+esc(c.name)+'</b><small>دبیر: '+esc(c.teacherName||"تعیین نشده")+'</small></span><em>ورود به کلاس ←</em></button>').join("");
+   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>'+(role==="teacher"?"کلاس‌های من":"کلاس‌های مجاز من")+'</h2><p>'+(role==="teacher"?"کلاس موردنظر را انتخاب کن؛ اتاق آن از قبل آماده است.":"فقط کلاس‌هایی که عضو آن‌ها هستی نمایش داده می‌شوند.")+'</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-classroom-class-list">'+(cards||'<div class="portal-empty">'+(role==="teacher"?"هنوز کلاسی به حساب تو اختصاص داده نشده است. از سازنده یا مدیر بخواه دبیر کلاس را تعیین کند.":"هنوز در کلاسی ثبت نشده‌ای.")+'</div>')+'</div><div class="pv-classroom-room-head"><div><small>فضای کلاس</small><h3 id="pvRoomTitle">هنوز کلاسی انتخاب نشده</h3></div><button type="button" class="btn secondary" id="pvReloadSchooling">بازنشانی اتاق</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>یک کلاس را انتخاب کن</strong><span>پس از انتخاب، اتاق مجازی همان کلاس باز می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">برای ورود، یکی از کلاس‌های اختصاص‌یافته به خودت را انتخاب کن.</div><p class="pv-classroom-note">اتاق هر کلاس ثابت است. دوربین و میکروفون در آغاز خاموش هستند و فقط با اجازهٔ مرورگر فعال می‌شوند. سرویس جلسه، مستقل از حساب پیوند است؛ بنابراین لینک اتاق به‌تنهایی جایگزین کنترل عضویت مدرسه نیست.</p></section>';
    const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
   }else if(key==="timetable"){
    const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
