@@ -92,7 +92,7 @@ async function mountMessengerHub(){
  const kinds=[["all","همه"],["contacts","مخاطبین"],["groups","گروه‌ها"],["channels","کانال‌ها"],["classes","کلاس‌ها"]];
  if(!tabs.dataset.ready){
   tabs.innerHTML=kinds.map(([id,label],i)=>'<button type="button" data-kind="'+id+'" class="'+(i===0?"active":"")+'">'+label+'</button>').join("");
-  tabs.addEventListener("click",e=>{const b=e.target.closest("[data-kind]");if(!b)return;tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));renderKind(b.dataset.kind).catch(err=>{list.textContent=err.message})});
+  tabs.addEventListener("click",e=>{const b=e.target.closest("[data-kind]");if(!b)return;tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));const run=tabs._renderKind;if(run)run(b.dataset.kind).catch(err=>{list.textContent=err.message})});
   tabs.dataset.ready="1";
  }
  let data={contacts:[],conversations:[],groups:[],channels:[],classes:[]};
@@ -118,6 +118,7 @@ async function mountMessengerHub(){
   });
   list.append(b);
  }
+ tabs._renderKind=renderKind;
  async function renderKind(kind){
   list.textContent="";
   if(kind==="all"||kind==="contacts"){
