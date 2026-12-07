@@ -6,7 +6,7 @@ function reportQuizFocus(eventType){const form=$p("quizAttemptForm");if(!form||!
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",school_admin:"مدیر مدرسه",creator:"سازنده",owner:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],
- ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["profile","user","پروفایل من"],["media","upload","فایل‌ها و رسانه‌ها"],["attendance","calendar","حضور و غیاب"],["support","message","پشتیبانی"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
+ ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["profile","user","حساب کاربری"],["attendance","calendar","حضور و غیاب"],["support","message","پشتیبانی"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
 ];
 const iconPaths={
  home:"<path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/><path d='M9 21v-6h6v6'/>",
