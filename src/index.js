@@ -1194,12 +1194,14 @@ async function handleApi(request, env) {
 
     if (method === "GET" && path === "/api/platform/quizzes") {
       const rows=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.due_at AS dueAt,q.duration_minutes AS durationMinutes,q.created_at AS createdAt,
-        u.full_name AS teacherName,q.created_by AS createdBy,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
+        u.full_name AS teacherName,q.created_by AS createdBy,
+        (q.created_by=? OR ?=1 OR EXISTS(SELECT 1 FROM school_classes c WHERE c.id=q.class_id AND (c.teacher_id=? OR EXISTS(SELECT 1 FROM platform_class_members mt WHERE mt.class_id=c.id AND mt.user_id=? AND mt.member_role='teacher')))) AS canReview,
+        (SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
         EXISTS(SELECT 1 FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=?) AS submitted,
         (SELECT score*1.0/NULLIF(total,0) FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=? ORDER BY a.id DESC LIMIT 1) AS lastScore
         FROM school_quizzes q JOIN users u ON u.id=q.created_by
         WHERE q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?)
-        ORDER BY q.id DESC`).bind(me.id,me.id,me.id,me.id).all();
+        ORDER BY q.id DESC`).bind(me.id,isPlatformManager(me)?1:0,me.id,me.id,me.id,me.id,me.id,me.id).all();
       return json({success:true,quizzes:rows.results||[]});
     }
     if (method === "POST" && path === "/api/platform/quizzes") {
