@@ -1232,16 +1232,6 @@ async function handleApi(request, env) {
     const quizResults=path.match(/^\/api\/platform\/quizzes\/(\d+)\/results$/);
     if(quizResults&&method==="GET"){
       const quizId=Number(quizResults[1]);
-      const quiz=await env.DB.prepare("SELECT id,title,created_by AS createdBy FROM school_quizzes WHERE id=?").bind(quizId).first();
-      if(!quiz)return json({success:false,message:"آزمون پیدا نشد."},404);
-      if(!isPlatformManager(me)&&Number(quiz.createdBy)!==Number(me.id))return json({success:false,message:"فقط معلم سازنده یا مدیر می‌تواند پاسخ‌ها را ببیند."},403);
-      const questions=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
-      const attempts=await env.DB.prepare("SELECT a.id,a.user_id AS userId,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt,u.full_name AS studentName,u.username FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC").bind(quizId).all();
-      return json({success:true,quiz,questions:(questions.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(attempts.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
-    }
-    const quizResults=path.match(/^\/api\/platform\/quizzes\/(\d+)\/results$/);
-    if(quizResults&&method==="GET"){
-      const quizId=Number(quizResults[1]);
       const quiz=await env.DB.prepare("SELECT id,title,created_by AS createdBy,class_id AS classId FROM school_quizzes WHERE id=?").bind(quizId).first();
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد."},404);
       const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (?=c.teacher_id OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=? AND m.member_role='teacher'))`).bind(quiz.classId,me.id,isPlatformManager(me)?1:0,me.id).first();
