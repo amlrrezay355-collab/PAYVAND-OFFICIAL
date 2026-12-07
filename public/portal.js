@@ -6,7 +6,7 @@ function reportQuizFocus(eventType){const form=$p("quizAttemptForm");if(!form||!
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",school_admin:"مدیر مدرسه",creator:"سازنده",owner:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
  ["home","home","خانه"],["messages","message","پیام‌رسان"],["virtualClass","video","کلاس مجازی"],
- ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
+ ["announcements","bell","اطلاعیه‌ها"],["dailyTasks","sun","تکلیف روزانه"],["quizzes","quiz","آزمون‌ها"],["timetable","calendar","برنامه هفتگی"],["library","book","کتابخانه"],["support","message","پشتیبانی"],["creator","spark","پنل سازنده"],["admin","settings","مدیریت"]
 ];
 const iconPaths={
  home:"<path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/><path d='M9 21v-6h6v6'/>",
@@ -73,7 +73,7 @@ function drawNav(){
  toggle.classList.toggle("is-collapsed",collapsed);
  nav.forEach(([key,icon,title])=>{
   if(key==="admin"&&!manager())return;
-  if(key==="creator"&&!["creator","owner"].includes(String(portalUser?.role||"").toLowerCase()))return;
+  if((key==="creator"||key==="support")&&!["creator","owner"].includes(String(portalUser?.role||"").toLowerCase()))return;
   const b=document.createElement("button");b.className="portal-nav-btn"+(portalPage===key?" active":"");b.type="button";
   b.innerHTML='<span class="portal-nav-icon">'+iconSvg(icon)+'</span><span class="portal-nav-label">'+title+'</span>';
   b.addEventListener("click",()=>go(key));navEl.append(b);
@@ -256,12 +256,17 @@ async function render(key){
    ].map(g=>'<article class="portal-grade-card"><h3>پایه '+g[0]+'</h3><p>فهرست کتاب‌های درسی، نسخه PDF و نسخه‌های به‌روز این پایه.</p><a href="https://chap.sch.ir/" target="_blank" rel="noopener noreferrer">مشاهده کتاب‌های '+g[1]+' ↗</a></article>').join("")+'</div><small class="portal-muted">منبع رسمی: پایگاه کتاب‌های درسی سازمان پژوهش و برنامه‌ریزی آموزشی</small></div>';
    if(teacher())content+='<div class="portal-form">'+field("عنوان منبع","libTitle","عنوان")+field("دسته‌بندی","libCategory","مثلاً پایه هفتم / ریاضی")+textArea("توضیحات","libDescription")+field("نشانی اینترنتی","libUrl","https://...","url")+'<div class="wide">'+button("افزودن منبع","addLibraryBtn")+'</div></div>';
    const items=d.items||[];content+='<h3>سایر منابع آموزشی</h3><div class="portal-list">'+(items.length?items.map(x=>'<article class="portal-card"><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p><span class="portal-chip">'+esc(x.category)+'</span><p><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">باز کردن منبع ↗</a></p></article>').join(""):empty("هنوز منبع دیگری اضافه نشده است."))+'</div>';
+  }else if(key==="support"){
+   const d=await request("support"),tickets=d.tickets||[],messages=d.messages||[],isCreator=["creator","owner"].includes(String(portalUser?.role||"").toLowerCase());
+   title=isCreator?"مرکز پشتیبانی":"پشتیبانی پیوند";desc=isCreator?"پیام‌های کاربران را بررسی کن و پاسخ بده.":"سؤال یا مشکل خود را برای پشتیبانی پیوند ارسال کن.";
+   content+='<div class="portal-card"><h3>ثبت درخواست پشتیبانی</h3><p>موضوع و توضیح مشکل را بنویس. پاسخ پشتیبانی در همین بخش نمایش داده می‌شود.</p><div class="portal-form">'+field("موضوع درخواست","supportSubject","مثلاً مشکل ورود به حساب")+textArea("شرح پیام","supportBody","مشکل یا پیشنهادت را کامل توضیح بده.")+'<div class="wide"><button class="btn primary" id="supportCreateBtn" type="button">ارسال به پشتیبانی</button></div></div></div>';
+   content+='<h3>'+(isCreator?"درخواست‌های کاربران":"درخواست‌های من")+'</h3><div class="portal-list">'+(tickets.length?tickets.map(t=>{const thread=messages.filter(m=>Number(m.ticketId)===Number(t.id));return '<article class="portal-card"><div class="portal-inline" style="justify-content:space-between"><h3>'+esc(t.subject)+'</h3><span class="portal-chip">'+(t.status==="answered"?"پاسخ داده شد":t.status==="closed"?"بسته شده":"در انتظار پاسخ")+'</span></div>'+(isCreator?'<p>ارسال‌کننده: '+esc(t.fullName)+' · @'+esc(t.username)+'</p>':'')+'<div class="support-thread">'+thread.map(m=>'<div class="portal-card" style="margin:8px 0"><b>'+esc(m.senderName)+(m.isStaff?" · پشتیبانی پیوند":"")+'</b><p style="white-space:pre-wrap">'+esc(m.body)+'</p><small>'+esc(m.createdAt)+'</small></div>').join("")+'</div><div class="portal-form"><div class="wide"><label for="supportReply-'+t.id+'">پیام جدید</label><textarea id="supportReply-'+t.id+'" rows="3" placeholder="پاسخ یا توضیح تکمیلی..."></textarea></div><div class="wide"><button class="btn primary" type="button" data-support-reply="'+t.id+'">ارسال پیام</button></div></div></article>'}).join(""):empty("هنوز درخواست پشتیبانی ثبت نشده است."))+'</div>';
   }else if(key==="creator"){
    if(!["creator","owner"].includes(String(portalUser?.role||"").toLowerCase())){await go("home");return}
    const pair=await Promise.all([request("overview"),request("users")]);
    const stats=pair[0].stats||{},users=pair[1].users||[];
    title="پنل اختصاصی سازنده";desc="مرکز کنترل و مدیریت کل پیام‌رسان پیوند";
-   content='<div class="portal-card"><h3>خوش آمدی، سازنده پیوند</h3><p>از این بخش می‌توانی کاربران و مدیران را مدیریت کنی، اطلاعیه سراسری منتشر کنی و بخش‌های آموزشی را کنترل کنی.</p><div class="portal-actions"><button class="btn primary" data-go="admin">مدیریت کاربران و مدیران</button><button class="btn secondary" data-go="announcements">انتشار اطلاعیه سراسری</button><button class="btn secondary" data-go="classes">مدیریت کلاس‌ها</button></div></div>';
+   content='<div class="portal-card"><h3>خوش آمدی، سازنده پیوند</h3><p>از این بخش می‌توانی کاربران و مدیران را مدیریت کنی، اطلاعیه سراسری منتشر کنی و بخش‌های آموزشی را کنترل کنی.</p><div class="portal-actions"><button class="btn primary" data-go="admin">مدیریت کاربران و مدیران</button><button class="btn secondary" data-go="announcements">انتشار اطلاعیه سراسری</button><button class="btn secondary" data-go="classes">مدیریت کلاس‌ها</button><button class="btn secondary" data-go="support">✉ پشتیبانی کاربران</button></div></div>';
    content+='<div class="portal-grid">'+[["حساب‌های قابل‌نمایش",users.length],["کلاس‌ها",stats.classes||0],["تکالیف",stats.assignments||0],["اطلاعیه‌ها",stats.announcements||0],["منابع کتابخانه",stats.library||0]].map(x=>'<div class="portal-stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("")+'</div>';
    content+='<div class="portal-card"><h3>اختیارات سازنده</h3><ul><li>تعیین یا تغییر مدیران</li><li>انتشار اطلاعیه برای همه کاربران</li><li>مدیریت کلاس‌ها و نمایندگان</li><li>مدیریت گروه‌ها و محتوای آموزشی</li><li>دسترسی مدیریتی به بخش‌های اصلی پیوند</li></ul><p class="portal-muted">برای حفظ مالکیت، نقش حساب سازنده از فهرست کاربران قابل تغییر نیست.</p></div>';
   }else if(key==="admin"){
@@ -335,6 +340,8 @@ function bindActions(){
  const b=ev.target.closest("button");if(!b)return;
  try{
 
+ if(b.id==="supportCreateBtn"){const subject=$p("supportSubject").value.trim(),body=$p("supportBody").value.trim();if(subject.length<3||body.length<5)throw Error("موضوع و متن پیام را کامل وارد کن.");await request("support","POST",{subject,body});alert("درخواستت برای پشتیبانی ارسال شد.");await go("support")}
+ if(b.dataset.supportReply){const body=$p("supportReply-"+b.dataset.supportReply).value.trim();if(body.length<2)throw Error("متن پیام را وارد کن.");await request("support/"+b.dataset.supportReply+"/messages","POST",{body});alert("پیام ارسال شد.");await go("support")}
  if(b.dataset.classCode!==undefined){const shown=b.dataset.visible==="1";b.dataset.visible=shown?"0":"1";b.textContent=shown?"نمایش کد عضویت":"کد عضویت: "+b.dataset.classCode;}
  if(b.dataset.addStudent){const userId=$p("add-student-"+b.dataset.addStudent).value;if(!userId)throw Error("ابتدا یک دانش‌آموز انتخاب کن.");b.disabled=true;try{const result=await request("classes/"+b.dataset.addStudent+"/members","POST",{userId:Number(userId),action:"add"});alert(result.message||"عضویت ثبت شد.");await go("classes")}finally{b.disabled=false}}
  if(b.dataset.removeStudent){await request("classes/"+b.dataset.removeStudent+"/members","POST",{userId:Number(b.dataset.userId),action:"remove"});alert("دانش‌آموز از کلاس برداشته شد.");go("classes")}
