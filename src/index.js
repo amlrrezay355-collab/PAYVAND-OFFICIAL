@@ -668,7 +668,7 @@ async function handleApi(request, env) {
       return json({success:false,message:"عکس معتبر نیست یا حجم آن زیاد است. یک عکس کوچک‌تر انتخاب کن."},400);
     try {
       await env.DB.prepare(`
-        UPDATE users SET full_name=?,username=?,bio=?,avatar_data=?
+        UPDATE users SET full_name=?,username=?,bio=?,avatar_data=COALESCE(?,avatar_data)
         WHERE id=?
       `).bind(fullName,username,bio,avatarData,me.id).run();
     } catch(error) {
@@ -922,7 +922,7 @@ async function handleApi(request, env) {
     const elevated=["creator","owner","admin","school_admin"].includes(String(me.role||"").toLowerCase());
     const staff=["creator","owner","admin","school_admin","teacher"].includes(String(me.role||"").toLowerCase());
     if(path==="/api/platform/media"&&method==="GET"){
-      const rows=await env.DB.prepare("SELECT f.id,f.title,f.description,f.category,f.file_name AS fileName,f.mime_type AS mimeType,f.file_data AS fileData,f.created_at AS createdAt,u.full_name AS uploaderName,f.uploaded_by AS uploadedBy FROM school_media_files f JOIN users u ON u.id=f.uploaded_by ORDER BY f.id DESC LIMIT 100").all();
+      const rows=await env.DB.prepare("SELECT f.id,f.title,f.description,f.category,f.file_name AS fileName,f.mime_type AS mimeType,f.created_at AS createdAt,u.full_name AS uploaderName,f.uploaded_by AS uploadedBy FROM school_media_files f JOIN users u ON u.id=f.uploaded_by ORDER BY f.id DESC LIMIT 100").all();
       return json({success:true,items:(rows.results||[]).map(x=>({...x,canDelete:elevated||Number(x.uploadedBy)===Number(me.id)}))});
     }
     if(path==="/api/platform/media"&&method==="POST"){
@@ -933,6 +933,15 @@ async function handleApi(request, env) {
       if(!/^data:(image\/(png|jpeg|webp|gif)|application\/pdf|audio\/[a-z0-9.+-]+|video\/(mp4|webm)|text\/plain);base64,[A-Za-z0-9+/=]+$/i.test(fileData)||fileData.length>900000)return json({success:false,message:"نوع فایل پشتیبانی نمی‌شود یا حجم آن بیش از حد مجاز است."},400);
       const saved=await env.DB.prepare("INSERT INTO school_media_files(title,description,category,file_name,mime_type,file_data,uploaded_by) VALUES(?,?,?,?,?,?,?)").bind(title,description,category,fileName,mimeType,fileData,me.id).run();
       return json({success:true,id:saved.meta.last_row_id,message:"فایل بارگذاری شد."},201);
+    }
+    const mediaDownload=path.match(/^\/api\/platform\/media\/(\d+)\/download$/);
+    if(mediaDownload&&method==="GET"){
+      const file=await env.DB.prepare("SELECT file_name AS fileName,mime_type AS mimeType,file_data AS fileData FROM school_media_files WHERE id=?").bind(Number(mediaDownload[1])).first();
+      if(!file)return json({success:false,message:"فایل پیدا نشد."},404);
+      const encoded=String(file.fileData||"").split(",")[1]||"",binary=atob(encoded),bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const safeName=String(file.fileName||"download").replace(/[\\r\\n"]/g,"_");
+      return new Response(bytes,{headers:{"Content-Type":file.mimeType||"application/octet-stream","Content-Length":String(bytes.length),"Content-Disposition":"inline; filename*=UTF-8''"+encodeURIComponent(safeName),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
     const mediaDelete=path.match(/^\/api\/platform\/media\/(\d+)$/);
     if(mediaDelete&&method==="DELETE"){
