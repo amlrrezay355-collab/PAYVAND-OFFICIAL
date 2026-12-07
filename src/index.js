@@ -164,14 +164,14 @@ async function ensureProfileTables(env) {
 let platformSchemaReady = false;
 
 async function addClassMember(db,classId,userId,memberRole){
-  const info=await db.prepare("PRAGMA table_info(class_members)").all();
+  const info=await db.prepare("PRAGMA table_info(platform_class_members)").all();
   const names=new Set((info.results||[]).map(c=>c.name));
   const values={class_id:Number(classId),user_id:Number(userId)};
   if(names.has("joined_at")) values.joined_at=new Date().toISOString();
   if(names.has("member_role")) values.member_role=memberRole||"student";
   if(names.has("role")) values.role=memberRole||"student";
   const keys=Object.keys(values);
-  const sql="INSERT INTO class_members("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+") ON CONFLICT(class_id,user_id) DO NOTHING";
+  const sql="INSERT INTO platform_class_members("+keys.join(",")+") VALUES("+keys.map(()=>"?").join(",")+") ON CONFLICT(class_id,user_id) DO NOTHING";
   await db.prepare(sql).bind(...keys.map(k=>values[k])).run();
 }
 
@@ -188,7 +188,7 @@ async function ensurePlatformTables(env) {
       created_by INTEGER NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS class_members (
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS platform_class_members (
       class_id INTEGER NOT NULL,
       user_id INTEGER NOT NULL,
       joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -301,15 +301,26 @@ async function ensurePlatformTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_group_admins(group_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(group_id,user_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_channel_admins(channel_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(channel_id,user_id))")
   ]);
-  const additions={class_members:{joined_at:"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"},school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
+  const additions={platform_class_members:{joined_at:"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",member_role:"TEXT NOT NULL DEFAULT 'student'"},school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
   for(const [table,cols] of Object.entries(additions)){const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();const names=new Set((info.results||[]).map(x=>x.name));for(const [col,def] of Object.entries(cols)){if(!names.has(col))await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+col+" "+def).run();}}
+  // Preserve old memberships while isolating platform classes from legacy foreign keys.
+  const legacyInfo=await env.DB.prepare("PRAGMA table_info(class_members)").all();
+  const legacyNames=new Set((legacyInfo.results||[]).map(x=>x.name));
+  if(legacyNames.has("class_id")&&legacyNames.has("user_id")){
+    const legacyRole=legacyNames.has("member_role")?"member_role":(legacyNames.has("role")?"role":null);
+    const legacyJoined=legacyNames.has("joined_at")?"joined_at":null;
+    const roleExpr=legacyRole?legacyRole:"'student'";
+    const joinedExpr=legacyJoined?legacyJoined:"CURRENT_TIMESTAMP";
+    await env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role,joined_at) SELECT class_id,user_id,"+roleExpr+","+joinedExpr+" FROM class_members").run();
+  }
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_platform_class_members_user ON platform_class_members(user_id,class_id)").run();
   const defaultClassOwner=await env.DB.prepare("SELECT id FROM users ORDER BY CASE WHEN role IN ('creator','owner') THEN 0 WHEN role IN ('admin','school_admin') THEN 1 WHEN role='teacher' THEN 2 ELSE 3 END,id LIMIT 1").first();
   if(defaultClassOwner){
     const defaults=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
     await env.DB.batch(defaults.map(([name,code])=>env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) SELECT ?,'','کلاس رسمی پایه',?,?,? WHERE NOT EXISTS(SELECT 1 FROM school_classes WHERE name=?)").bind(name,code,defaultClassOwner.id,defaultClassOwner.id,name)));
     for(const [name] of defaults){const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE name=?").bind(name).first();if(cls)await addClassMember(env.DB,cls.id,defaultClassOwner.id,defaultClassOwner.role||"owner");}
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,?, ?,c.id FROM school_classes c WHERE c.name=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind("گروه گفت‌وگوی رسمی کلاس",defaultClassOwner.id,name)));
-    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN school_classes c ON c.id=g.class_id JOIN class_members m ON m.class_id=c.id WHERE c.name=?").bind(name)));
+    await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN school_classes c ON c.id=g.class_id JOIN platform_class_members m ON m.class_id=c.id WHERE c.name=?").bind(name)));
   }
     platformSchemaReady = true;
 }
@@ -892,9 +903,9 @@ async function handleApi(request, env) {
     if (method === "GET" && path === "/api/platform/overview") {
       const [classes, assignments, announcements, library, unread] = await Promise.all([
         env.DB.prepare(`SELECT COUNT(*) AS n FROM school_classes c
-          WHERE c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?)`).bind(me.id,me.id).first(),
+          WHERE c.teacher_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?)`).bind(me.id,me.id).first(),
         env.DB.prepare(`SELECT COUNT(*) AS n FROM school_assignments a
-          WHERE EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?) OR a.created_by=?`).bind(me.id,me.id).first(),
+          WHERE EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=a.class_id AND m.user_id=?) OR a.created_by=?`).bind(me.id,me.id).first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM school_announcements WHERE audience='all' OR author_id=?").bind(me.id).first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM digital_library").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM platform_notifications WHERE user_id=? AND read_at IS NULL").bind(me.id).first()
@@ -914,11 +925,11 @@ async function handleApi(request, env) {
         for(const [name] of seeds){const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE name=?").bind(name).first();if(cls)await addClassMember(env.DB,cls.id,seedOwner.id,seedOwner.role||"owner");}
       }
       await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").run();
-      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN platform_class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
-        u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
+        u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
-        WHERE (?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))
+        WHERE (?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))
         ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id,isPlatformManager(me)?1:0,me.id,me.id).all();
       return json({success:true,classes:(rows.results||[]).map(c=>({...c,joinCode:isPlatformTeacher(me)?c.joinCode:null}))});
     }
@@ -943,7 +954,7 @@ async function handleApi(request, env) {
       const c=await env.DB.prepare("SELECT id,name,subject FROM school_classes WHERE join_code=?").bind(code).first();
       if(!c)return json({success:false,message:"کد کلاس پیدا نشد."},404);
       if(!isPlatformTeacher(me)){
-        const other=await env.DB.prepare("SELECT c.name FROM class_members m JOIN school_classes c ON c.id=m.class_id WHERE m.user_id=? AND m.class_id<>? LIMIT 1").bind(me.id,c.id).first();
+        const other=await env.DB.prepare("SELECT c.name FROM platform_class_members m JOIN school_classes c ON c.id=m.class_id WHERE m.user_id=? AND m.class_id<>? LIMIT 1").bind(me.id,c.id).first();
         if(other)return json({success:false,message:"حساب دانش‌آموز فقط می‌تواند عضو یک کلاس باشد. برای تغییر کلاس، از مدیر مدرسه بخواه."},409);
       }
       await addClassMember(env.DB,c.id,me.id,me.role||"student");
@@ -955,8 +966,8 @@ async function handleApi(request, env) {
     if(cm&&method==="GET"){
       const cid=Number(cm[1]),ok=await env.DB.prepare("SELECT 1 FROM school_classes WHERE id=? AND (teacher_id=? OR ?=1)").bind(cid,me.id,isPlatformManager(me)?1:0).first();
       if(!ok)return json({success:false,message:"دسترسی ندارید."},403);
-      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
-      const available=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM users u WHERE u.role IN ('student','representative') AND u.is_active=1 AND (EXISTS(SELECT 1 FROM class_members own WHERE own.class_id=? AND own.user_id=u.id) OR NOT EXISTS(SELECT 1 FROM class_members other WHERE other.user_id=u.id)) ORDER BY u.full_name").bind(cid).all();
+      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM platform_class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
+      const available=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM users u WHERE u.role IN ('student','representative') AND u.is_active=1 AND (EXISTS(SELECT 1 FROM platform_class_members own WHERE own.class_id=? AND own.user_id=u.id) OR NOT EXISTS(SELECT 1 FROM platform_class_members other WHERE other.user_id=u.id)) ORDER BY u.full_name").bind(cid).all();
       return json({success:true,members:rows.results||[],availableStudents:available.results||[]});
     }
     if(cm&&method==="POST"){
@@ -969,9 +980,9 @@ async function handleApi(request, env) {
       if(action==="add"){
         await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE c.id=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind(cid).run();
         await env.DB.batch([
-          env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id IN (SELECT class_id FROM class_members WHERE user_id=? AND class_id<>?)) AND user_id=?").bind(uid,cid,uid),
+          env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id IN (SELECT class_id FROM platform_class_members WHERE user_id=? AND class_id<>?)) AND user_id=?").bind(uid,cid,uid),
           env.DB.prepare("DELETE FROM class_representatives WHERE user_id=? AND class_id<>?").bind(uid,cid),
-          env.DB.prepare("DELETE FROM class_members WHERE user_id=? AND class_id<>?").bind(uid,cid)
+          env.DB.prepare("DELETE FROM platform_class_members WHERE user_id=? AND class_id<>?").bind(uid,cid)
         ]);
         // Use a non-IGNORE insert so database constraint problems are surfaced
         // instead of silently turning into a misleading "membership not saved".
@@ -979,16 +990,16 @@ async function handleApi(request, env) {
           const target=await env.DB.prepare("SELECT role FROM users WHERE id=?").bind(uid).first();
           await addClassMember(env.DB,cid,uid,target?.role||"student");
         } catch (insertError) {
-          const existing=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+          const existing=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
           if(!existing) return json({success:false,message:"ثبت عضویت در پایگاه داده با خطای محدودیت روبه‌رو شد؛ مدیر باید ساختار جدول اعضای کلاس را بررسی کند.",diagnostic:String(insertError?.message||insertError).slice(0,240)},500);
         }
-        const membership=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+        const membership=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
         if(!membership)return json({success:false,message:"سرور نتوانست عضویت را تأیید کند؛ ساختار جدول اعضای کلاس نیاز به بررسی دارد."},500);
         await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
         const groupMembership=await env.DB.prepare("SELECT 1 FROM school_group_members gm JOIN school_groups g ON g.id=gm.group_id WHERE g.class_id=? AND gm.user_id=?").bind(cid,uid).first();
         return json({success:true,member:true,groupMember:!!groupMembership,message:groupMembership?"دانش‌آموز به کلاس و گروه گفت‌وگوی آن اضافه شد.":"عضویت در کلاس ثبت شد؛ گروه گفت‌وگو هنوز آماده نیست."});
       }else if(action==="remove"){
-        await env.DB.batch([env.DB.prepare("DELETE FROM class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
+        await env.DB.batch([env.DB.prepare("DELETE FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
       }else return json({success:false,message:"عملیات نامعتبر است."},400);
       return json({success:true,message:"دانش‌آموز از کلاس برداشته شد."});
     }
@@ -996,7 +1007,7 @@ async function handleApi(request, env) {
     if(cr&&method==="PUT"){
       if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند نماینده تعیین کند."},403);
       const cid=Number(cr[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
-      const uid=Number(b.userId),member=await env.DB.prepare("SELECT u.role FROM class_members m JOIN users u ON u.id=m.user_id WHERE m.class_id=? AND m.user_id=?").bind(cid,uid).first();
+      const uid=Number(b.userId),member=await env.DB.prepare("SELECT u.role FROM platform_class_members m JOIN users u ON u.id=m.user_id WHERE m.class_id=? AND m.user_id=?").bind(cid,uid).first();
       if(!member)return json({success:false,message:"کاربر عضو این کلاس نیست."},400);
       if(!["student","representative"].includes(String(member.role).toLowerCase()))return json({success:false,message:"فقط دانش‌آموز می‌تواند نماینده کلاس شود."},400);
       const old=await env.DB.prepare("SELECT user_id FROM class_representatives WHERE class_id=?").bind(cid).first();
@@ -1013,7 +1024,7 @@ async function handleApi(request, env) {
     }
     if(path==="/api/platform/daily-tasks"&&method==="GET"){
       const day=iranDayKey(),cid=Number(url.searchParams.get("classId"))||0,isManager=isPlatformManager(me);
-      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key IN (?,?) AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,iranNextDayKey(),cid,cid,isManager?1:0,me.id).all();
+      const rows=await env.DB.prepare("SELECT t.id,t.class_id AS classId,t.day_key AS dayKey,t.title,t.description,t.created_at AS createdAt,c.name AS className,u.full_name AS authorName,x.content AS mySubmission,(SELECT COUNT(*) FROM daily_task_submissions z WHERE z.task_id=t.id) AS submissionCount FROM daily_class_tasks t JOIN school_classes c ON c.id=t.class_id JOIN users u ON u.id=t.created_by LEFT JOIN daily_task_submissions x ON x.task_id=t.id AND x.user_id=? WHERE t.day_key IN (?,?) AND (?=0 OR t.class_id=?) AND (?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=t.class_id AND m.user_id=?)) ORDER BY c.name").bind(me.id,day,iranNextDayKey(),cid,cid,isManager?1:0,me.id).all();
       const classes=await env.DB.prepare("SELECT c.id,c.name,r.user_id AS representativeId FROM school_classes c LEFT JOIN class_representatives r ON r.class_id=c.id WHERE (?=1 OR r.user_id=?) ORDER BY c.name").bind(isManager?1:0,me.id).all();
       return json({success:true,dayKey:day,nextDayKey:iranNextDayKey(),tasks:rows.results||[],classes:classes.results||[]});
     }
@@ -1035,7 +1046,7 @@ async function handleApi(request, env) {
       const content=String(b.content||"").trim(),task=await env.DB.prepare("SELECT class_id AS classId,day_key AS dayKey FROM daily_class_tasks WHERE id=?").bind(tid).first();
       if(!task||task.dayKey!==iranDayKey())return json({success:false,message:"تکلیف امروز پیدا نشد."},404);
       if(content.length<1||content.length>5000)return json({success:false,message:"پاسخ معتبر نیست."},400);
-      const member=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(task.classId,me.id).first();
+      const member=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(task.classId,me.id).first();
       if(!member)return json({success:false,message:"فقط اعضای کلاس می‌توانند پاسخ بدهند."},403);
       await env.DB.prepare("INSERT INTO daily_task_submissions(task_id,user_id,content) VALUES(?,?,?) ON CONFLICT(task_id,user_id) DO UPDATE SET content=excluded.content,submitted_at=CURRENT_TIMESTAMP").bind(tid,me.id,content).run();
       return json({success:true,message:"پاسخ ثبت شد."});
@@ -1047,7 +1058,7 @@ async function handleApi(request, env) {
         u.full_name AS authorName,CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS isRead
         FROM school_announcements a JOIN users u ON u.id=a.author_id
         LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=?
-        WHERE a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
+        WHERE a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
         ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id,me.id).all();
       return json({success:true,announcements:rows.results||[]});
     }
@@ -1055,7 +1066,7 @@ async function handleApi(request, env) {
     const announcementRead=path.match(/^\/api\/platform\/announcements\/(\d+)\/read$/);
     if(announcementRead&&method==="POST"){
       const id=Number(announcementRead[1]);
-      const allowed=await env.DB.prepare(`SELECT a.id FROM school_announcements a WHERE a.id=? AND (a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?))`).bind(id,me.id,me.id).first();
+      const allowed=await env.DB.prepare(`SELECT a.id FROM school_announcements a WHERE a.id=? AND (a.audience='all' OR a.author_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=a.class_id AND m.user_id=?))`).bind(id,me.id,me.id).first();
       if(!allowed)return json({success:false,message:"این اطلاعیه در دسترس شما نیست."},404);
       await env.DB.prepare("INSERT OR IGNORE INTO announcement_reads(announcement_id,user_id) VALUES(?,?)").bind(id,me.id).run();
       return json({success:true});
@@ -1072,7 +1083,7 @@ async function handleApi(request, env) {
       if(audience==="all"&&!isCreator)return json({success:false,message:"فقط سازنده می‌تواند اعلان سراسری منتشر کند."},403);
       if(audience==="class"){
         if(!classId)return json({success:false,message:"کلاس اعلان را انتخاب کن."},400);
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"اجازه انتشار در این کلاس را نداری."},403);
       }
       const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
@@ -1085,7 +1096,7 @@ async function handleApi(request, env) {
         s.content AS mySubmission,s.submitted_at AS submittedAt
         FROM school_assignments a JOIN school_classes c ON c.id=a.class_id JOIN users u ON u.id=a.created_by
         LEFT JOIN assignment_submissions s ON s.assignment_id=a.id AND s.user_id=?
-        WHERE a.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
+        WHERE a.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=a.class_id AND m.user_id=?)
         ORDER BY a.id DESC LIMIT 100`).bind(me.id,me.id,me.id).all();
       return json({success:true,assignments:rows.results||[]});
     }
@@ -1094,7 +1105,7 @@ async function handleApi(request, env) {
       if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند تکلیف تعریف کند."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const classId=Number(b.classId),title=String(b.title||"").trim(),description=String(b.description||"").trim(),dueAt=String(b.dueAt||"").trim()||null;
-      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
       if(!owns||title.length<2||title.length>120||description.length>5000)return json({success:false,message:"اطلاعات تکلیف یا کلاس معتبر نیست."},400);
       const result=await env.DB.prepare("INSERT INTO school_assignments(class_id,title,description,due_at,created_by) VALUES(?,?,?,?,?)").bind(classId,title,description,dueAt,me.id).run();
       return json({success:true,id:result.meta.last_row_id,message:"تکلیف ثبت شد."},201);
@@ -1104,7 +1115,7 @@ async function handleApi(request, env) {
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const assignmentId=Number(b.assignmentId),content=String(b.content||"").trim();
       if(!assignmentId||content.length<1||content.length>5000)return json({success:false,message:"متن پاسخ معتبر نیست."},400);
-      const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_assignments a JOIN class_members m ON m.class_id=a.class_id
+      const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_assignments a JOIN platform_class_members m ON m.class_id=a.class_id
         WHERE a.id=? AND m.user_id=?`).bind(assignmentId,me.id).first();
       if(!allowed)return json({success:false,message:"به این تکلیف دسترسی نداری."},403);
       await env.DB.prepare(`INSERT INTO assignment_submissions(assignment_id,user_id,content) VALUES(?,?,?)
@@ -1115,7 +1126,7 @@ async function handleApi(request, env) {
     if (method === "GET" && path === "/api/platform/timetable") {
       const rows=await env.DB.prepare(`SELECT t.id,t.weekday,t.start_time AS startTime,t.end_time AS endTime,t.room,t.subject,
         c.name AS className FROM class_timetable t JOIN school_classes c ON c.id=t.class_id
-        WHERE t.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=t.class_id AND m.user_id=?)
+        WHERE t.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=t.class_id AND m.user_id=?)
         ORDER BY t.weekday,t.start_time`).bind(me.id,me.id).all();
       return json({success:true,entries:rows.results||[]});
     }
@@ -1124,7 +1135,7 @@ async function handleApi(request, env) {
       if(!isPlatformTeacher(me))return json({success:false,message:"اجازه ویرایش برنامه هفتگی نداری."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const classId=Number(b.classId),weekday=Number(b.weekday),start=String(b.startTime||""),end=String(b.endTime||""),room=String(b.room||"").slice(0,80),subject=String(b.subject||"").slice(0,80);
-      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
+      const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
       if(!owns||weekday<0||weekday>6||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start>=end)return json({success:false,message:"زمان یا کلاس معتبر نیست."},400);
       await env.DB.prepare("INSERT INTO class_timetable(class_id,weekday,start_time,end_time,room,subject,created_by) VALUES(?,?,?,?,?,?,?)").bind(classId,weekday,start,end,room,subject,me.id).run();
       return json({success:true,message:"برنامه ثبت شد."},201);
@@ -1174,7 +1185,7 @@ async function handleApi(request, env) {
         u.full_name AS teacherName,(SELECT COUNT(*) FROM school_quiz_questions x WHERE x.quiz_id=q.id) AS questionCount,
         (SELECT score*1.0/NULLIF(total,0) FROM school_quiz_attempts a WHERE a.quiz_id=q.id AND a.user_id=? ORDER BY a.id DESC LIMIT 1) AS lastScore
         FROM school_quizzes q JOIN users u ON u.id=q.created_by
-        WHERE q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?)
+        WHERE q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?)
         ORDER BY q.id DESC`).bind(me.id,me.id,me.id).all();
       return json({success:true,quizzes:rows.results||[]});
     }
@@ -1185,7 +1196,7 @@ async function handleApi(request, env) {
       const questions=Array.isArray(b.questions)?b.questions:[];
       if(title.length<2||title.length>120||description.length>1000||questions.length<1||questions.length>50)return json({success:false,message:"عنوان یا تعداد سؤال‌ها معتبر نیست."},400);
       if(classId){
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))").bind(classId,me.id,isPlatformManager(me)?1:0,me.id).first();
         if(!owns)return json({success:false,message:"کلاس انتخاب‌شده متعلق به شما نیست."},403);
       }
       const saved=await env.DB.prepare("INSERT INTO school_quizzes(title,description,class_id,created_by) VALUES(?,?,?,?)").bind(title,description,classId,me.id).run();
@@ -1205,7 +1216,7 @@ async function handleApi(request, env) {
     if(quizDetail&&method==="GET"){
       const quizId=Number(quizDetail[1]);
       const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy
-        FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
+        FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد یا دسترسی نداری."},404);
       const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
       return json({success:true,quiz,questions:(qs.results||[]).map(q=>({id:q.id,prompt:q.prompt,options:JSON.parse(q.optionsJson)}))});
@@ -1214,7 +1225,7 @@ async function handleApi(request, env) {
       const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const canAttempt=await env.DB.prepare(`SELECT 1 AS ok FROM school_quizzes q
         WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(
-          SELECT 1 FROM class_members m WHERE m.class_id=q.class_id AND m.user_id=?
+          SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?
         ))`).bind(quizId,me.id,me.id).first();
       if(!canAttempt)return json({success:false,message:"به این آزمون دسترسی نداری."},403);
       const qs=await env.DB.prepare("SELECT id,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=?").bind(quizId).all();
@@ -1241,11 +1252,11 @@ async function handleApi(request, env) {
     const channelMembers=path.match(/^\/api\/platform\/channels\/(\d+)\/members$/);
     if(channelMembers&&method==="GET"){const id=Number(channelMembers[1]),c=await cRole(id);if(!c)return json({success:false,message:"کانال پیدا نشد."},404);const member=await env.DB.prepare("SELECT 1 FROM school_channel_members WHERE channel_id=? AND user_id=?").bind(id,me.id).first();if(!member)return json({success:false,message:"ابتدا عضو کانال شو."},403);const q=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,EXISTS(SELECT 1 FROM school_channel_admins a WHERE a.channel_id=? AND a.user_id=u.id) AS isAdmin FROM school_channel_members m JOIN users u ON u.id=m.user_id WHERE m.channel_id=? ORDER BY u.full_name").bind(id,id).all();return json({success:true,members:q.results||[],canManage:c.canManage,isOwner:c.isOwner});}
     const cp=path.match(/^\/api\/platform\/channels\/(\d+)\/posts$/);if(cp&&(method==="GET"||method==="POST")){const id=+cp[1],c=await cRole(id);if(!c)return json({success:false,message:"کانال پیدا نشد."},404);const m=await env.DB.prepare("SELECT 1 FROM school_channel_members WHERE channel_id=? AND user_id=?").bind(id,me.id).first();if(!m)return json({success:false,message:"ابتدا عضو کانال شو."},403);if(method==="GET"){const q=await env.DB.prepare("SELECT p.id,p.body,p.media_data AS mediaData,p.media_name AS mediaName,p.media_type AS mediaType,p.created_at AS createdAt,u.full_name AS senderName,p.sender_id AS senderId FROM school_channel_posts p JOIN users u ON u.id=p.sender_id WHERE p.channel_id=? ORDER BY p.id DESC LIMIT 100").bind(id).all();return json({success:true,posts:(q.results||[]).reverse(),canPost:c.canPost,canManage:c.canManage,isOwner:c.isOwner,isAdmin:c.isAdmin,isClosed:!!c.is_closed,title:c.title,description:c.description,photoData:c.photo_data});}if(+c.is_closed)return json({success:false,message:"کانال بسته است."},403);if(!c.canPost)return json({success:false,message:"فقط سازنده کانال و مدیران آن می‌توانند پیام بگذارند."},403);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}let f;try{f=media(b)}catch{return json({success:false,message:"فایل نامعتبر یا بیش از حد بزرگ است."},400)}const body=String(b.body||"").trim();if(!body&&!f.data)return json({success:false,message:"متن یا فایل لازم است."},400);if(body.length>4000)return json({success:false,message:"متن طولانی است."},400);const x=await env.DB.prepare("INSERT INTO school_channel_posts(channel_id,sender_id,body,media_data,media_name,media_type) VALUES(?,?,?,?,?,?)").bind(id,me.id,body,f.data,f.name,f.type).run();return json({success:true,id:x.meta.last_row_id},201);}
-      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN platform_class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
       if(isPlatformManager(me))await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id IS NOT NULL").bind(me.id).run();
-    if(path==="/api/platform/groups"&&method==="GET"){let old=await env.DB.prepare("SELECT id FROM school_groups WHERE title='کلاس 8/2' ORDER BY id LIMIT 1").first();if(!old){const owner=await env.DB.prepare("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1").first(),uid=Number(owner?.id||me.id),x=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind("کلاس 8/2","گروه گفت‌وگو و هماهنگی کلاس هشتم / ۲",uid).run();old={id:x.meta.last_row_id};await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(old.id,uid).run();}await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,created_by FROM school_groups WHERE id=?").bind(old.id).run();if(siteCreator)await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups").bind(me.id).run();const q=await env.DB.prepare("SELECT g.id,g.title,g.description,g.photo_data AS photoData,g.is_closed AS isClosed,g.class_id AS classId,u.full_name AS ownerName,(SELECT COUNT(*) FROM school_group_members m WHERE m.group_id=g.id) AS memberCount,EXISTS(SELECT 1 FROM school_group_members m WHERE m.group_id=g.id AND m.user_id=?) AS isMember,(g.created_by=?) AS isOwner,EXISTS(SELECT 1 FROM school_group_admins a WHERE a.group_id=g.id AND a.user_id=?) AS isAdmin FROM school_groups g JOIN users u ON u.id=g.created_by WHERE (g.class_id IS NULL AND (?=1 OR EXISTS(SELECT 1 FROM school_group_members gm WHERE gm.group_id=g.id AND gm.user_id=?))) OR (g.class_id IS NOT NULL AND (?=1 OR EXISTS(SELECT 1 FROM class_members cm WHERE cm.class_id=g.class_id AND cm.user_id=?))) ORDER BY CASE WHEN g.title='کلاس 8/2' THEN 0 ELSE 1 END,g.id DESC").bind(me.id,me.id,me.id,isPlatformManager(me)?1:0,me.id,isPlatformManager(me)?1:0,me.id).all();return json({success:true,groups:q.results||[]});}
+    if(path==="/api/platform/groups"&&method==="GET"){let old=await env.DB.prepare("SELECT id FROM school_groups WHERE title='کلاس 8/2' ORDER BY id LIMIT 1").first();if(!old){const owner=await env.DB.prepare("SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1").first(),uid=Number(owner?.id||me.id),x=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind("کلاس 8/2","گروه گفت‌وگو و هماهنگی کلاس هشتم / ۲",uid).run();old={id:x.meta.last_row_id};await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(old.id,uid).run();}await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,created_by FROM school_groups WHERE id=?").bind(old.id).run();if(siteCreator)await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups").bind(me.id).run();const q=await env.DB.prepare("SELECT g.id,g.title,g.description,g.photo_data AS photoData,g.is_closed AS isClosed,g.class_id AS classId,u.full_name AS ownerName,(SELECT COUNT(*) FROM school_group_members m WHERE m.group_id=g.id) AS memberCount,EXISTS(SELECT 1 FROM school_group_members m WHERE m.group_id=g.id AND m.user_id=?) AS isMember,(g.created_by=?) AS isOwner,EXISTS(SELECT 1 FROM school_group_admins a WHERE a.group_id=g.id AND a.user_id=?) AS isAdmin FROM school_groups g JOIN users u ON u.id=g.created_by WHERE (g.class_id IS NULL AND (?=1 OR EXISTS(SELECT 1 FROM school_group_members gm WHERE gm.group_id=g.id AND gm.user_id=?))) OR (g.class_id IS NOT NULL AND (?=1 OR EXISTS(SELECT 1 FROM platform_class_members cm WHERE cm.class_id=g.class_id AND cm.user_id=?))) ORDER BY CASE WHEN g.title='کلاس 8/2' THEN 0 ELSE 1 END,g.id DESC").bind(me.id,me.id,me.id,isPlatformManager(me)?1:0,me.id,isPlatformManager(me)?1:0,me.id).all();return json({success:true,groups:q.results||[]});}
     if(path==="/api/platform/groups"&&method==="POST"){let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}const t=String(b.title||"").trim(),d=String(b.description||"").trim();if(t.length<2||t.length>100||d.length>500)return json({success:false,message:"نام گروه نامعتبر است."},400);const x=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by) VALUES(?,?,?)").bind(t,d,me.id).run();await env.DB.prepare("INSERT INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(x.meta.last_row_id,me.id).run();return json({success:true,id:x.meta.last_row_id},201);}
-    const gj=path.match(/^\/api\/platform\/groups\/(\d+)\/join$/);if(gj&&method==="POST"){const id=+gj[1],g=await gRole(id);if(!g)return json({success:false,message:"گروه پیدا نشد."},404);if(g.class_id&&!isPlatformManager(me)){const cm=await env.DB.prepare("SELECT 1 FROM class_members WHERE class_id=? AND user_id=?").bind(g.class_id,me.id).first();if(!cm)return json({success:false,message:"فقط دانش‌آموزان همان کلاس می‌توانند وارد گروه شوند."},403);}const already=await env.DB.prepare("SELECT 1 FROM school_group_members WHERE group_id=? AND user_id=?").bind(id,me.id).first();if(!already&&+g.is_closed)return json({success:false,message:"گروه بسته است."},403);await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(id,me.id).run();return json({success:true});}
+    const gj=path.match(/^\/api\/platform\/groups\/(\d+)\/join$/);if(gj&&method==="POST"){const id=+gj[1],g=await gRole(id);if(!g)return json({success:false,message:"گروه پیدا نشد."},404);if(g.class_id&&!isPlatformManager(me)){const cm=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(g.class_id,me.id).first();if(!cm)return json({success:false,message:"فقط دانش‌آموزان همان کلاس می‌توانند وارد گروه شوند."},403);}const already=await env.DB.prepare("SELECT 1 FROM school_group_members WHERE group_id=? AND user_id=?").bind(id,me.id).first();if(!already&&+g.is_closed)return json({success:false,message:"گروه بسته است."},403);await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(id,me.id).run();return json({success:true});}
     const gp=path.match(/^\/api\/platform\/groups\/(\d+)\/messages$/);if(gp&&(method==="GET"||method==="POST")){const id=+gp[1],g=await gRole(id);if(!g)return json({success:false,message:"گروه پیدا نشد."},404);if(isPlatformManager(me)&&g.class_id)await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(id,me.id).run();const m=await env.DB.prepare("SELECT 1 FROM school_group_members WHERE group_id=? AND user_id=?").bind(id,me.id).first();if(!m)return json({success:false,message:"ابتدا عضو گروه شو."},403);if(method==="GET"){const q=await env.DB.prepare("SELECT m.id,m.body,m.media_data AS mediaData,m.media_name AS mediaName,m.media_type AS mediaType,m.created_at AS createdAt,u.full_name AS senderName,m.sender_id AS senderId FROM school_group_messages m JOIN users u ON u.id=m.sender_id WHERE m.group_id=? ORDER BY m.id DESC LIMIT 100").bind(id).all();return json({success:true,messages:(q.results||[]).reverse(),canManage:g.canManage,isOwner:g.isOwner,isAdmin:g.isAdmin,isClosed:!!g.is_closed,photoData:g.photo_data});}if(+g.is_closed)return json({success:false,message:"گروه بسته است."},403);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}let f;try{f=media(b)}catch{return json({success:false,message:"فایل نامعتبر یا بیش از حد بزرگ است."},400)}const body=String(b.body||"").trim();if(!body&&!f.data)return json({success:false,message:"متن یا فایل لازم است."},400);if(body.length>4000)return json({success:false,message:"متن طولانی است."},400);const x=await env.DB.prepare("INSERT INTO school_group_messages(group_id,sender_id,body,media_data,media_name,media_type) VALUES(?,?,?,?,?,?)").bind(id,me.id,body,f.data,f.name,f.type).run();return json({success:true,id:x.meta.last_row_id},201);}
     }
     if (path === "/api/platform/channels" && method === "GET") {
