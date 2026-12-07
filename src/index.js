@@ -999,7 +999,14 @@ async function handleApi(request, env) {
         const groupMembership=await env.DB.prepare("SELECT 1 FROM school_group_members gm JOIN school_groups g ON g.id=gm.group_id WHERE g.class_id=? AND gm.user_id=?").bind(cid,uid).first();
         return json({success:true,member:true,groupMember:!!groupMembership,message:groupMembership?"دانش‌آموز به کلاس و گروه گفت‌وگوی آن اضافه شد.":"عضویت در کلاس ثبت شد؛ گروه گفت‌وگو هنوز آماده نیست."});
       }else if(action==="remove"){
-        await env.DB.batch([env.DB.prepare("DELETE FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid)]);
+        // Remove dependent representative/group rows before the class membership.
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM class_representatives WHERE class_id=? AND user_id=?").bind(cid,uid),
+          env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,uid),
+          env.DB.prepare("DELETE FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid)
+        ]);
+        const still=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(cid,uid).first();
+        if(still)return json({success:false,message:"عضویت هنوز در پایگاه داده باقی مانده است؛ حذف تأیید نشد."},500);
       }else return json({success:false,message:"عملیات نامعتبر است."},400);
       return json({success:true,message:"دانش‌آموز از کلاس برداشته شد."});
     }
