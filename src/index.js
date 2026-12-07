@@ -442,6 +442,10 @@ async function handleApi(request, env) {
       const passwordData = await hashPassword(password);
 
       registrationStage = "USER_INSERT";
+      if(requestedRole==="creator"){
+        const existingCreator=await env.DB.prepare("SELECT id FROM users WHERE role IN ('creator','owner') LIMIT 1").first();
+        if(existingCreator)return json({success:false,message:"حساب سازنده از قبل وجود دارد؛ حساب فعلی سازنده حفظ می‌شود."},409);
+      }
       const result = await env.DB.prepare(`
         INSERT INTO users (
           full_name,
