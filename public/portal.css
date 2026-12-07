@@ -507,3 +507,23 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-tool-button.is-active span{background:#ffe0e0;color:#b43b3b}
 .pv-classroom-note{margin-top:14px;color:#71829a;font-size:12px;line-height:1.9}
 @media(max-width:700px){.pv-room-entry{grid-template-columns:1fr}.pv-room-actions{display:grid;grid-template-columns:1fr 1fr}.pv-room-entry>small{grid-column:auto}#pvMeetFrame{height:540px;min-height:480px}.pv-classroom-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.pv-tool-button{min-width:0}}
+
+
+/* Class-specific virtual classroom picker */
+.pv-classroom-class-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:18px 0 24px}
+.pv-classroom-class{display:flex;align-items:center;gap:12px;text-align:right;min-height:84px;border:1px solid var(--line,#dce8f5);cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.pv-classroom-class:hover{transform:translateY(-2px);border-color:#398bff;box-shadow:0 10px 26px #1c5ca314}
+.pv-classroom-card-icon{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;border-radius:15px;background:#eaf3ff;color:#2878dc}
+.pv-classroom-class>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.pv-classroom-class b{font-size:14px;color:var(--text,#20364f)}
+.pv-classroom-class small{font-size:11px;color:var(--muted,#71829a)}
+.pv-classroom-class em{font-size:11px;font-style:normal;font-weight:700;color:#2878dc;white-space:nowrap}
+.pv-classroom-room-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:14px 16px;border:1px solid var(--line,#dce8f5);border-radius:16px;background:var(--panel,#fff)}
+.pv-classroom-room-head small{color:var(--muted,#71829a);font-size:11px}
+.pv-classroom-room-head h3{margin:4px 0 0;font-size:17px;color:var(--text,#20364f)}
+#pvMeetFrame{background:#101a2b!important;border-radius:18px}
+#pvMeetFrame iframe{border-radius:18px}
+.pv-meet-placeholder{min-height:420px;color:#fff;background:linear-gradient(135deg,#10213b,#1a3b62)}
+.pv-meet-placeholder strong{font-size:18px}
+.pv-meet-placeholder span{color:#d8e6f5;font-size:13px}
+@media(max-width:600px){.pv-classroom-class-list{grid-template-columns:1fr}.pv-classroom-class{min-height:76px;padding:13px}.pv-classroom-class em{font-size:10px}.pv-classroom-room-head{align-items:flex-start;flex-direction:column}.pv-classroom-room-head .btn{width:100%}#pvMeetFrame{height:540px!important;min-height:480px!important}}
