@@ -495,6 +495,15 @@ body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
     <label>شماره تلفن (اختیاری)</label>
     <input id="phone" maxlength="20" autocomplete="tel" placeholder="شماره تلفن">
    </div>
+   <div id="roleField" class="field" style="display:none">
+    <label>نقش در پیوند</label>
+    <select id="requestedRole"><option value="student">دانش‌آموز</option><option value="teacher">معلم</option><option value="admin">مدیر مدرسه</option><option value="creator">سازنده</option></select>
+    <small>نقش انتخابی فقط با کد رسمی همان نقش تأیید می‌شود.</small>
+   </div>
+   <div id="accessCodeField" class="field" style="display:none">
+    <label>کد تأیید نقش</label>
+    <input id="roleAccessCode" type="password" maxlength="80" autocomplete="off" placeholder="کد رسمی نقش">
+   </div>
    <div class="field">
     <label>رمز عبور</label>
     <input id="password" type="password" minlength="10" maxlength="128" autocomplete="current-password" placeholder="رمز عبور" required>
@@ -524,7 +533,11 @@ function openAuth(mode){
  $("authSubtitle").textContent = isRegister ? "به خانواده پیوند بپیوند" : "به حساب خود وارد شو";
  $("nameField").style.display = isRegister ? "block" : "none";
  $("phoneField").style.display = isRegister ? "block" : "none";
+ $("roleField").style.display = isRegister ? "block" : "none";
+ $("accessCodeField").style.display = isRegister && $("requestedRole").value!=="student" ? "block" : "none";
+ $("roleAccessCode").required = isRegister && $("requestedRole").value!=="student";
  $("fullName").required = isRegister;
+ $("requestedRole").onchange=()=>{const needsCode=$("requestedRole").value!=="student";$("accessCodeField").style.display=isRegister&&needsCode?"block":"none";$("roleAccessCode").required=isRegister&&needsCode;};
  $("password").autocomplete = isRegister ? "new-password" : "current-password";
  $("submitBtn").textContent = isRegister ? "ایجاد حساب" : "ورود";
 
@@ -580,7 +593,9 @@ $("authForm").addEventListener("submit",async e=>{
     fullName:$("fullName").value.trim(),
     username:username,
     phone:$("phone").value.trim(),
-    password:password
+    password:password,
+    role:$("requestedRole").value,
+    roleCode:$("roleAccessCode").value
    });
 
    openAuth("login");
@@ -925,6 +940,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=49"></script>
+  <script src="/portal.js?v=50"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
