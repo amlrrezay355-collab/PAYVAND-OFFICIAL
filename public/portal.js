@@ -320,6 +320,14 @@ async function showGroupChat(gid){
 
 function bindActions(){
  const w=$p("portalWorkspace");
+ w.addEventListener("change",ev=>{
+  if(ev.target.id==="quizQuestionType"){
+   const essay=ev.target.value==="essay",options=$p("quizOptionsWrap"),correct=$p("quizCorrect")?.parentElement;
+   if(options)options.style.display=essay?"none":"";
+   if(correct)correct.style.display=essay?"none":"";
+   if(essay){if($p("quizOptions"))$p("quizOptions").value="";if($p("quizCorrect"))$p("quizCorrect").value="";}
+  }
+ });
  w.addEventListener("click",async ev=>{
  const b=ev.target.closest("button");if(!b)return;
  try{
