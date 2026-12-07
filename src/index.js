@@ -1206,6 +1206,49 @@ async function handleApi(request, env) {
       return json({success:true,users:rows.results||[]});
     }
 
+    const studentStatusAction=path.match(/^\/api\/platform\/users\/(\d+)\/status$/);
+    if(studentStatusAction&&method==="PUT"){
+      if(String(me.role||"").toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند حساب دانش‌آموز را تعلیق یا فعال کند."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const targetId=Number(studentStatusAction[1]),active=b.active===true;
+      if(targetId===Number(me.id))return json({success:false,message:"نمی‌توانی حساب خودت را از این بخش تغییر دهی."},400);
+      const target=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(targetId).first();
+      if(!target)return json({success:false,message:"دانش‌آموز پیدا نشد."},404);
+      if(!["student","representative"].includes(String(target.role||"").toLowerCase()))return json({success:false,message:"فقط حساب دانش‌آموز قابل تعلیق است."},403);
+      await env.DB.prepare("UPDATE users SET is_active=? WHERE id=?").bind(active?1:0,targetId).run();
+      if(!active)await env.DB.prepare("DELETE FROM user_sessions WHERE user_id=?").bind(targetId).run();
+      return json({success:true,message:active?"حساب فعال شد.":"حساب تعلیق شد."});
+    }
+    const deleteStudentAction=path.match(/^\/api\/platform\/users\/(\d+)$/);
+    if(deleteStudentAction&&method==="DELETE"){
+      if(String(me.role||"").toLowerCase()!=="creator")return json({success:false,message:"فقط سازنده می‌تواند حساب دانش‌آموز را حذف کند."},403);
+      const targetId=Number(deleteStudentAction[1]);
+      if(targetId===Number(me.id))return json({success:false,message:"حذف حساب سازنده از این بخش مجاز نیست."},400);
+      const target=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(targetId).first();
+      if(!target)return json({success:false,message:"دانش‌آموز پیدا نشد."},404);
+      if(!["student","representative"].includes(String(target.role||"").toLowerCase()))return json({success:false,message:"فقط حساب دانش‌آموز قابل حذف است."},403);
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM user_sessions WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM user_contacts WHERE owner_id=? OR contact_id=?").bind(targetId,targetId),
+        env.DB.prepare("DELETE FROM platform_class_members WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM class_representatives WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_group_members WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_channel_members WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM announcement_reads WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM assignment_submissions WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM daily_task_submissions WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_quiz_attempts WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_quiz_events WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM support_messages WHERE sender_id=? OR ticket_id IN (SELECT id FROM support_tickets WHERE user_id=?)").bind(targetId,targetId),
+        env.DB.prepare("DELETE FROM support_tickets WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_group_messages WHERE sender_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM school_channel_posts WHERE sender_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM chat_messages WHERE sender_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM conversation_members WHERE user_id=?").bind(targetId),
+        env.DB.prepare("DELETE FROM users WHERE id=?").bind(targetId)
+      ]);
+      return json({success:true,message:"حساب دانش‌آموز حذف شد."});
+    }
     const roleAction=path.match(/^\/api\/platform\/users\/(\d+)\/role$/);
     if(roleAction&&method==="PUT"){
       if(!isPlatformManager(me))return json({success:false,message:"اجازه تغییر نقش نداری."},403);
