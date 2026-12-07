@@ -260,7 +260,60 @@ body:not(.light-mode) .conversation-item:hover,body:not(.light-mode) .conversati
 body:not(.light-mode) .messenger-create-menu button{color:#edf5ff}
 body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
 @media(max-width:760px){.messenger{height:calc(100dvh - 82px);min-height:0;margin:10px auto;padding:0 10px;grid-template-columns:1fr;gap:0}.chat-sidebar{border-radius:18px}.chat-main{display:none;border-radius:18px}.messenger.mobile-chat-open .chat-sidebar{display:none}.messenger.mobile-chat-open .chat-main{display:flex}.messenger-fab{bottom:17px;left:17px;width:51px;height:51px}.messenger-create-menu{left:13px;bottom:77px}.messenger-idle .idle-mark{width:70px;height:70px}}
-</style>\n</head>
+</style>\n
+<style id="payvand-portrait-fix">
+/* Portrait-first responsive layout: keep every workspace inside the phone width */
+@media screen and (max-width:760px) and (orientation:portrait){
+ html,body{width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+ body{min-height:100dvh}
+ #portalLayout{display:flex!important;flex-direction:column!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:6px auto!important;padding:0 7px!important;gap:8px!important}
+ #portalNav{position:sticky!important;top:0!important;z-index:30!important;width:100%!important;max-width:100%!important;min-width:0!important;min-height:0!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:5px!important;padding:7px!important;overflow-x:auto!important;overflow-y:hidden!important;white-space:nowrap!important;border-radius:14px!important;scrollbar-width:thin}
+ #portalNav .portal-nav-heading{display:flex!important;flex:0 0 auto!important;padding:0 4px!important;min-height:34px!important}
+ #portalNav .portal-nav-title{display:none!important}
+ #portalNav .portal-nav-btn{display:flex!important;flex:0 0 auto!important;width:auto!important;min-width:max-content!important;min-height:38px!important;padding:8px 11px!important;font-size:11px!important}
+ #portalWorkspace{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;grid-column:auto!important;padding:12px!important;margin:0!important;overflow:visible!important;border-radius:16px!important}
+ #portalPageContent{width:100%!important;max-width:100%!important;min-width:0!important;overflow-wrap:anywhere}
+ .portal-page-head{align-items:flex-start!important;flex-wrap:wrap!important;gap:8px!important}
+ .portal-page-head h1{font-size:19px!important;line-height:1.6}
+ .portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ .portal-card,.portal-stat,.portal-question{min-width:0!important;max-width:100%!important;overflow-wrap:anywhere}
+ .portal-form{grid-template-columns:minmax(0,1fr)!important}
+ .portal-form .wide{grid-column:1!important}
+ .portal-form input,.portal-form textarea,.portal-form select,.portal-card input,.portal-card textarea,.portal-card select{width:100%!important;max-width:100%!important;min-width:0!important}
+ .portal-inline{min-width:0!important;flex-wrap:wrap!important}
+ .portal-inline>*{min-width:0!important;max-width:100%!important}
+ .portal-actions{display:flex!important;flex-wrap:wrap!important}
+ .portal-actions button,.portal-form button{max-width:100%!important;white-space:normal!important}
+ .portal-list{min-width:0!important}
+ .portal-table-wrap,.table-wrap{max-width:100%!important;overflow-x:auto!important}
+ .messenger,#portalWorkspace .messenger{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;width:100%!important;max-width:100%!important;min-width:0!important;height:calc(100dvh - 205px)!important;min-height:360px!important;max-height:760px!important;margin:0!important;padding:0!important}
+ .messenger .chat-sidebar,.messenger .chat-main{width:100%!important;min-width:0!important;max-width:100%!important;min-height:0!important;height:100%!important}
+ .messenger:not(.mobile-chat-open) .chat-main{display:none!important}
+ .messenger:not(.mobile-chat-open) .chat-sidebar{display:flex!important}
+ .messenger.mobile-chat-open .chat-sidebar{display:none!important}
+ .messenger.mobile-chat-open .chat-main{display:flex!important}
+ .messenger .messages{min-width:0!important;overflow-y:auto!important;overflow-x:hidden!important}
+ .messenger .message-compose{min-width:0!important;gap:6px!important}
+ .messenger .message-compose textarea{min-width:0!important;width:100%!important}
+ .messenger .chat-top{min-width:0!important;flex-wrap:nowrap!important}
+ .group-chat-shell{width:100%!important;max-width:100%!important;height:calc(100dvh - 230px)!important;min-height:360px!important;max-height:760px!important}
+ .group-chat-head,.group-compose{min-width:0!important;gap:7px!important;padding:10px!important}
+ .group-chat-messages{min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important}
+ .group-compose input{min-width:0!important;width:100%!important}
+ #pvMeetFrame{height:58dvh!important;min-height:340px!important;max-height:620px!important}
+ #pvMeetFrame iframe{height:100%!important}
+ .pv-room-entry{grid-template-columns:minmax(0,1fr)!important}
+ .pv-room-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media screen and (max-width:390px) and (orientation:portrait){
+ #portalWorkspace{padding:9px!important}
+ .portal-grid{grid-template-columns:minmax(0,1fr)!important}
+ .portal-nav-btn{padding:7px 9px!important;font-size:10px!important}
+ .portal-page-head h1{font-size:17px!important}
+ .messenger,#portalWorkspace .messenger{height:calc(100dvh - 190px)!important}
+}
+</style>
+</head>
 <body>
 
 <div id="home">
