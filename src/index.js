@@ -1231,7 +1231,7 @@ async function handleApi(request, env) {
     const quizDetail=path.match(/^\/api\/platform\/quizzes\/(\d+)$/);
     if(quizDetail&&method==="GET"){
       const quizId=Number(quizDetail[1]);
-      const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy
+      const quiz=await env.DB.prepare(`SELECT q.id,q.title,q.description,q.class_id AS classId,q.created_by AS createdBy,q.due_at AS dueAt
         FROM school_quizzes q WHERE q.id=? AND (q.class_id IS NULL OR q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد یا دسترسی نداری."},404);
       const qs=await env.DB.prepare("SELECT id,prompt,options_json AS optionsJson,question_type AS type FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
@@ -1240,7 +1240,7 @@ async function handleApi(request, env) {
     if(quizDetail&&method==="POST"){
       const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const quiz=await env.DB.prepare(`SELECT q.id,q.class_id AS classId,q.created_by AS createdBy,q.due_at AS dueAt
-        FROM school_quizzes q WHERE q.id=? AND (q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
+        FROM school_quizzes q WHERE q.id=? AND EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id).first();
       if(!quiz)return json({success:false,message:"این آزمون برای کلاس شما نیست."},403);
       if(quiz.dueAt&&Date.parse(quiz.dueAt)<=Date.now())return json({success:false,message:"مهلت این آزمون به پایان رسیده است."},410);
       if(await env.DB.prepare("SELECT 1 FROM school_quiz_attempts WHERE quiz_id=? AND user_id=?").bind(quizId,me.id).first())return json({success:false,message:"پاسخ این آزمون قبلاً ثبت شده است."},409);
