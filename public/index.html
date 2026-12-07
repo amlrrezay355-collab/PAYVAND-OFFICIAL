@@ -320,6 +320,22 @@ body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
 #home .feature p{margin:0;min-height:48px}
 @media(max-width:760px){#home .feature{padding:12px;border-radius:16px}#home .feature-art{border-radius:11px;margin-bottom:12px}}
 </style>
+<style id="payvand-role-polish">
+.pv-role-mark{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:8px 13px;border:1px solid rgba(88,126,180,.2);border-radius:999px;background:linear-gradient(120deg,rgba(233,243,255,.95),rgba(247,244,255,.95));color:#315b91;font-size:12px;font-weight:800;box-shadow:0 6px 18px rgba(43,83,140,.08)}
+.pv-role-mark svg{flex:0 0 auto}
+.portal-page-head{position:relative;margin-bottom:20px;padding:20px 22px;border:1px solid rgba(125,155,194,.18);border-radius:22px;background:linear-gradient(120deg,rgba(255,255,255,.98),rgba(241,247,255,.96));box-shadow:0 12px 34px rgba(31,67,112,.07)}
+.portal-page-head h1{letter-spacing:-.4px}
+#portalWorkspace .portal-card,#portalWorkspace .portal-form{border:1px solid rgba(124,151,187,.18);border-radius:18px;box-shadow:0 8px 24px rgba(35,67,105,.055);transition:transform .18s ease,box-shadow .18s ease}
+#portalWorkspace .portal-card:hover{transform:translateY(-2px);box-shadow:0 13px 30px rgba(35,67,105,.09)}
+#portalWorkspace .btn{border-radius:12px;font-weight:750;transition:transform .16s ease,filter .16s ease}
+#portalWorkspace .btn:hover{filter:brightness(1.035);transform:translateY(-1px)}
+#portalNav .portal-nav-btn{border-radius:13px;margin:3px 5px;transition:background .18s ease,transform .18s ease}
+#portalNav .portal-nav-btn.active{box-shadow:inset 0 0 0 1px rgba(74,119,180,.14),0 5px 15px rgba(42,82,135,.07)}
+#portalWorkspace input,#portalWorkspace select,#portalWorkspace textarea{border-radius:11px;border-color:#dbe5f1}
+#portalWorkspace input:focus,#portalWorkspace select:focus,#portalWorkspace textarea:focus{outline:3px solid rgba(76,132,205,.12);border-color:#77a5dc}
+@media(max-width:760px){.portal-page-head{padding:15px;border-radius:17px}.pv-role-mark{margin-top:9px}}
+@media(prefers-reduced-motion:reduce){#portalWorkspace .portal-card,#portalWorkspace .btn,#portalNav .portal-nav-btn{transition:none}}
+</style>
 </head>
 <body>
 
@@ -940,6 +956,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=50"></script>
+  <script src="/portal.js?v=52"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
