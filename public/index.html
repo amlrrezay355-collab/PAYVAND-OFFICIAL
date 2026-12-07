@@ -191,6 +191,19 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 .hero-art-caption b,.hero-art-caption small{display:block}.hero-art-caption b{font-size:13px}.hero-art-caption small{font-size:10px;color:#6b8199;margin-top:4px}
 @media(max-width:800px){.hero-art{max-width:620px;margin:5px auto 0}.hero-art-caption{right:18px;left:18px;bottom:18px;padding:10px 12px}.hero-art-caption b{font-size:12px}}
 @media(max-width:520px){.hero-art{padding:6px;border-radius:21px}.hero-art img{border-radius:16px}.hero-art-caption{right:12px;left:12px;bottom:12px}.hero-art-caption small{font-size:9px}}
+
+/* Unified messenger categories and full-height conversation list */
+.pv-messenger-tabs{display:flex;gap:6px;padding:8px 13px 10px;overflow-x:auto;border-bottom:1px solid #edf1f6;scrollbar-width:thin}
+.pv-messenger-tabs button{flex:0 0 auto;border:1px solid #e4ebf3;background:#f7f9fc;color:#62758b;border-radius:10px;padding:8px 12px;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.pv-messenger-tabs button.active{background:#eaf3ff;color:#2673c8;border-color:#cfe2fa}
+.pv-unified-list{display:flex;flex-direction:column;gap:2px;padding:5px 8px;overflow-y:auto;min-height:0;flex:1}
+.pv-unified-item{display:flex;align-items:center;gap:11px;width:100%;padding:12px 10px;border:0;border-bottom:1px solid #f0f3f7;background:transparent;text-align:right;color:#29415d;cursor:pointer;border-radius:12px}
+.pv-unified-item:hover{background:#f2f7fd}
+.pv-unified-avatar{width:43px;height:43px;flex:none;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#e1efff,#d9f5ef);color:#3976b5;font-weight:900}
+.pv-unified-meta{display:block;min-width:0;flex:1}.pv-unified-meta b,.pv-unified-meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pv-unified-meta b{font-size:12px;color:#253f5b}.pv-unified-meta small{font-size:10px;color:#91a0b0;margin-top:4px}.pv-unified-arrow{font-size:22px;color:#9aadc1}
+body:not(.light-mode) .pv-messenger-tabs{border-color:#30465f}body:not(.light-mode) .pv-messenger-tabs button{background:#203650;color:#c5d5e7;border-color:#38516d}body:not(.light-mode) .pv-messenger-tabs button.active{background:#254b72;color:#fff}body:not(.light-mode) .pv-unified-item{color:#edf5ff;border-color:#30465f}body:not(.light-mode) .pv-unified-item:hover{background:#203a56}body:not(.light-mode) .pv-unified-meta b{color:#edf5ff}body:not(.light-mode) .pv-unified-meta small{color:#9aacc0}
+.pv-code-toggle{border:1px solid #d5e4f5;background:#f2f7fd;color:#3478bd;cursor:pointer;padding:7px 12px}
+@media(max-width:760px){.pv-messenger-tabs{padding:7px;gap:5px}.pv-messenger-tabs button{padding:8px 10px}.pv-unified-item{padding:10px 8px}.pv-unified-avatar{width:39px;height:39px}}
 </style>
   <link rel="stylesheet" href="/portal.css?v=13">
 <style>
@@ -851,6 +864,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=32"></script>
+  <script src="/portal.js?v=33"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
