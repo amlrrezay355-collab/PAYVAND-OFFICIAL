@@ -290,7 +290,8 @@ async function ensurePlatformTables(env) {
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_quiz_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT, quiz_id INTEGER NOT NULL, user_id INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL, answers_json TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`)
+    )`),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS school_quiz_events(id INTEGER PRIMARY KEY AUTOINCREMENT,quiz_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
   ]);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -1229,6 +1230,18 @@ async function handleApi(request, env) {
       if(statements.length)await env.DB.batch(statements);
       return json({success:true,id:saved.meta.last_row_id,message:"آزمون ساخته شد."},201);
     }
+    const quizEvent=path.match(/^\/api\/platform\/quizzes\/(\d+)\/events$/);
+    if(quizEvent&&method==="POST"){
+      const quizId=Number(quizEvent[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const eventType=String(b.event||"");
+      if(!["visibility_hidden","window_blur"].includes(eventType))return json({success:false,message:"رویداد نامعتبر است."},400);
+      const quiz=await env.DB.prepare("SELECT id,due_at AS dueAt FROM school_quizzes WHERE id=? AND EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=school_quizzes.class_id AND m.user_id=?)").bind(quizId,me.id).first();
+      if(!quiz||!quiz.dueAt||Date.parse(quiz.dueAt)<=Date.now())return json({success:false,message:"آزمون فعال نیست."},403);
+      if(await env.DB.prepare("SELECT 1 FROM school_quiz_attempts WHERE quiz_id=? AND user_id=?").bind(quizId,me.id).first())return json({success:false,message:"پاسخ آزمون قبلاً ثبت شده است."},409);
+      const recent=await env.DB.prepare("SELECT 1 FROM school_quiz_events WHERE quiz_id=? AND user_id=? AND julianday(created_at)>julianday('now','-2 seconds') LIMIT 1").bind(quizId,me.id).first();
+      if(!recent)await env.DB.prepare("INSERT INTO school_quiz_events(quiz_id,user_id,event_type) VALUES(?,?,?)").bind(quizId,me.id,eventType).run();
+      return json({success:true});
+    }
     const quizResults=path.match(/^\/api\/platform\/quizzes\/(\d+)\/results$/);
     if(quizResults&&method==="GET"){
       const quizId=Number(quizResults[1]);
@@ -1236,7 +1249,8 @@ async function handleApi(request, env) {
       if(!quiz)return json({success:false,message:"آزمون پیدا نشد."},404);
       const allowed=await env.DB.prepare(`SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (?=c.teacher_id OR ?=1 OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=? AND m.member_role='teacher'))`).bind(quiz.classId,me.id,isPlatformManager(me)?1:0,me.id).first();
       if(quiz.createdBy!==me.id&&!allowed)return json({success:false,message:"فقط معلم همین کلاس یا مدیر می‌تواند پاسخ‌ها را بررسی کند."},403);
-      const rows=await env.DB.prepare(`SELECT a.user_id AS userId,u.full_name AS studentName,u.username AS username,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt
+      const rows=await env.DB.prepare(`SELECT a.user_id AS userId,u.full_name AS studentName,u.username AS username,a.score,a.total,a.answers_json AS answersJson,a.submitted_at AS submittedAt,
+        (SELECT COUNT(*) FROM school_quiz_events e WHERE e.quiz_id=a.quiz_id AND e.user_id=a.user_id) AS focusLossCount
         FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC`).bind(quizId).all();
       const qs=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
       return json({success:true,quiz,questions:(qs.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(rows.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
