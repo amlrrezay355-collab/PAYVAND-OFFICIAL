@@ -384,6 +384,11 @@ async function handleApi(request, env) {
 
     const password = String(body.password || "");
     const phone = String(body.phone || "").trim() || null;
+    const requestedRole=String(body.role||"student").trim().toLowerCase();
+    const roleCode=String(body.roleCode||"");
+    const roleEnv={teacher:"PAYVAND_TEACHER_CODE",admin:"PAYVAND_ADMIN_CODE",creator:"PAYVAND_CREATOR_CODE"};
+    if(!["student","teacher","admin","creator"].includes(requestedRole))return json({success:false,message:"نقش انتخاب‌شده معتبر نیست."},400);
+    if(requestedRole!=="student"){const expected=env[roleEnv[requestedRole]];if(!expected||!roleCode||roleCode!==expected)return json({success:false,message:"کد رسمی این نقش اشتباه است یا هنوز توسط سازنده در تنظیمات سرور ثبت نشده است."},403);}
 
     if (fullName.length < 2 || fullName.length > 80) {
       return json({
@@ -446,13 +451,14 @@ async function handleApi(request, env) {
           role,
           is_active
         )
-        VALUES (?, ?, ?, ?, 'student', 1)
+        VALUES (?, ?, ?, ?, ?, 1)
       `)
         .bind(
           fullName,
           username,
           phone,
-          `${passwordData.salt}:${passwordData.hash}`
+          `${passwordData.salt}:${passwordData.hash}`,
+          requestedRole
         )
         .run();
 
@@ -1086,7 +1092,21 @@ async function handleApi(request, env) {
       if(!ok)return json({success:false,message:"دسترسی ندارید."},403);
       const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM platform_class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
       const available=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM users u WHERE u.role IN ('student','representative') AND u.is_active=1 AND (EXISTS(SELECT 1 FROM platform_class_members own WHERE own.class_id=? AND own.user_id=u.id) OR NOT EXISTS(SELECT 1 FROM platform_class_members other WHERE other.user_id=u.id)) ORDER BY u.full_name").bind(cid).all();
-      return json({success:true,members:rows.results||[],availableStudents:available.results||[]});
+      const availableTeachers=await env.DB.prepare("SELECT id,full_name AS fullName,username FROM users WHERE role='teacher' AND is_active=1 ORDER BY full_name").all();
+      return json({success:true,members:rows.results||[],availableStudents:available.results||[],availableTeachers:availableTeachers.results||[]});
+    }
+    const classTeacher=path.match(/^\/api\/platform\/classes\/(\d+)\/teacher$/);
+    if(classTeacher&&method==="PUT"){
+      if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دبیر کلاس را تعیین کند."},403);
+      let body;try{body=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const cid=Number(classTeacher[1]),uid=Number(body.userId);
+      const teacher=await env.DB.prepare("SELECT id,role FROM users WHERE id=? AND is_active=1").bind(uid).first();
+      const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE id=?").bind(cid).first();
+      if(!cls||!teacher||teacher.role!=="teacher")return json({success:false,message:"کلاس یا حساب معلم معتبر نیست."},404);
+      await env.DB.prepare("UPDATE school_classes SET teacher_id=? WHERE id=?").bind(uid,cid).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role) VALUES(?,?,'teacher')").bind(cid,uid).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
+      return json({success:true,message:"دبیر کلاس تعیین شد."});
     }
     if(cm&&method==="POST"){
       if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دانش‌آموزان را به کلاس اختصاص دهد."},403);
