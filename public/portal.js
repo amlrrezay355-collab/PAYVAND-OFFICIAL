@@ -30,7 +30,8 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const manager=()=>["admin","school_admin","creator","owner"].includes(String(portalUser?.role||"").toLowerCase());
 const teacher=()=>manager()||portalUser?.role==="teacher";
 async function request(path,method="GET",body){
- const res=await fetch("/api/platform/"+path,{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+ const apiPath=path==="profile"?"/api/profile":"/api/platform/"+path;
+ const res=await fetch(apiPath,{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({message:"پاسخ سرور قابل خواندن نیست."}));
  if(!res.ok){const err=new Error((data.message||"درخواست انجام نشد.")+(data.diagnostic?" [کد: "+data.diagnostic+"]":""));err.data=data;throw err;}
  return data;
