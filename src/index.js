@@ -304,6 +304,22 @@ async function ensurePlatformTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_group_admins(group_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(group_id,user_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_channel_admins(channel_id INTEGER NOT NULL,user_id INTEGER NOT NULL,appointed_by INTEGER NOT NULL,PRIMARY KEY(channel_id,user_id))")
   ]);
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_media_files(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'عمومی',file_name TEXT NOT NULL,mime_type TEXT NOT NULL,
+      file_data TEXT NOT NULL,uploaded_by INTEGER NOT NULL,class_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_attendance(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,class_id INTEGER NOT NULL,user_id INTEGER NOT NULL,
+      attendance_date TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('present','absent','late','excused')),
+      note TEXT NOT NULL DEFAULT '',recorded_by INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(class_id,user_id,attendance_date)
+    )`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_school_media_created ON school_media_files(created_at DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_school_attendance_class_date ON school_attendance(class_id,attendance_date)")
+  ]);
   const additions={platform_class_members:{joined_at:"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",member_role:"TEXT NOT NULL DEFAULT 'student'"},school_quizzes:{due_at:"TEXT",duration_minutes:"INTEGER NOT NULL DEFAULT 30"},school_quiz_questions:{question_type:"TEXT NOT NULL DEFAULT 'mcq'"},school_groups:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0",class_id:"INTEGER"},school_channels:{photo_data:"TEXT",is_closed:"INTEGER NOT NULL DEFAULT 0"},school_group_messages:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"},school_channel_posts:{media_data:"TEXT",media_name:"TEXT",media_type:"TEXT"}};
   for(const [table,cols] of Object.entries(additions)){const info=await env.DB.prepare("PRAGMA table_info("+table+")").all();const names=new Set((info.results||[]).map(x=>x.name));for(const [col,def] of Object.entries(cols)){if(!names.has(col))await env.DB.prepare("ALTER TABLE "+table+" ADD COLUMN "+col+" "+def).run();}}
   // Preserve old memberships while isolating platform classes from legacy foreign keys.
@@ -903,6 +919,67 @@ async function handleApi(request, env) {
 
     await ensurePlatformTables(env);
 
+    const elevated=["creator","owner","admin","school_admin"].includes(String(me.role||"").toLowerCase());
+    const staff=["creator","owner","admin","school_admin","teacher"].includes(String(me.role||"").toLowerCase());
+    if(path==="/api/platform/media"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT f.id,f.title,f.description,f.category,f.file_name AS fileName,f.mime_type AS mimeType,f.file_data AS fileData,f.created_at AS createdAt,u.full_name AS uploaderName,f.uploaded_by AS uploadedBy FROM school_media_files f JOIN users u ON u.id=f.uploaded_by ORDER BY f.id DESC LIMIT 100").all();
+      return json({success:true,items:(rows.results||[]).map(x=>({...x,canDelete:elevated||Number(x.uploadedBy)===Number(me.id)}))});
+    }
+    if(path==="/api/platform/media"&&method==="POST"){
+      if(!staff)return json({success:false,message:"فقط معلم یا مدیر مجاز به بارگذاری فایل است."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"اطلاعات فایل معتبر نیست."},400)}
+      const title=String(b.title||"").trim(),description=String(b.description||"").trim(),category=String(b.category||"عمومی").trim(),fileName=String(b.fileName||"").trim(),mimeType=String(b.mimeType||"application/octet-stream"),fileData=String(b.fileData||"");
+      if(title.length<2||title.length>100||description.length>400||fileName.length<1||fileName.length>180)return json({success:false,message:"عنوان، توضیحات یا نام فایل معتبر نیست."},400);
+      if(!/^data:(image\/(png|jpeg|webp|gif)|application\/pdf|audio\/[a-z0-9.+-]+|video\/(mp4|webm)|text\/plain);base64,[A-Za-z0-9+/=]+$/i.test(fileData)||fileData.length>900000)return json({success:false,message:"نوع فایل پشتیبانی نمی‌شود یا حجم آن بیش از حد مجاز است."},400);
+      const saved=await env.DB.prepare("INSERT INTO school_media_files(title,description,category,file_name,mime_type,file_data,uploaded_by) VALUES(?,?,?,?,?,?,?)").bind(title,description,category,fileName,mimeType,fileData,me.id).run();
+      return json({success:true,id:saved.meta.last_row_id,message:"فایل بارگذاری شد."},201);
+    }
+    const mediaDelete=path.match(/^\/api\/platform\/media\/(\d+)$/);
+    if(mediaDelete&&method==="DELETE"){
+      const file=await env.DB.prepare("SELECT uploaded_by FROM school_media_files WHERE id=?").bind(Number(mediaDelete[1])).first();
+      if(!file)return json({success:false,message:"فایل پیدا نشد."},404);
+      if(!elevated&&Number(file.uploaded_by)!==Number(me.id))return json({success:false,message:"فقط بارگذار فایل یا مدیر می‌تواند آن را حذف کند."},403);
+      await env.DB.prepare("DELETE FROM school_media_files WHERE id=?").bind(Number(mediaDelete[1])).run();
+      return json({success:true,message:"فایل حذف شد."});
+    }
+    if(path==="/api/platform/attendance"&&method==="GET"){
+      const classId=Number(url.searchParams.get("classId")||0),date=String(url.searchParams.get("date")||new Date().toISOString().slice(0,10));
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return json({success:false,message:"تاریخ معتبر نیست."},400);
+      if(!classId){
+        const own=await env.DB.prepare("SELECT a.id,a.class_id AS classId,c.name AS className,a.attendance_date AS date,a.status,a.note FROM school_attendance a JOIN school_classes c ON c.id=a.class_id WHERE a.user_id=? ORDER BY a.attendance_date DESC LIMIT 120").bind(me.id).all();
+        return json({success:true,records:own.results||[]});
+      }
+      const cls=await env.DB.prepare("SELECT id,name,teacher_id AS teacherId FROM school_classes WHERE id=?").bind(classId).first();
+      if(!cls)return json({success:false,message:"کلاس پیدا نشد."},404);
+      const isTeacher=Number(cls.teacherId)===Number(me.id),member=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(classId,me.id).first();
+      if(!elevated&&!isTeacher&&!member)return json({success:false,message:"به این کلاس دسترسی نداری."},403);
+      if(!elevated&&!isTeacher){
+        const own=await env.DB.prepare("SELECT a.id,a.class_id AS classId,c.name AS className,a.attendance_date AS date,a.status,a.note FROM school_attendance a JOIN school_classes c ON c.id=a.class_id WHERE a.user_id=? AND a.class_id=? ORDER BY a.attendance_date DESC LIMIT 120").bind(me.id,classId).all();
+        return json({success:true,records:own.results||[]});
+      }
+      const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,a.status,a.note FROM platform_class_members m JOIN users u ON u.id=m.user_id LEFT JOIN school_attendance a ON a.class_id=m.class_id AND a.user_id=m.user_id AND a.attendance_date=? WHERE m.class_id=? AND u.is_active=1 ORDER BY u.full_name").bind(date,classId).all();
+      return json({success:true,className:cls.name,roster:rows.results||[]});
+    }
+    if(path==="/api/platform/attendance"&&method==="POST"){
+      if(!staff)return json({success:false,message:"فقط معلم یا مدیر می‌تواند حضور و غیاب ثبت کند."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"اطلاعات ارسالی معتبر نیست."},400)}
+      const classId=Number(b.classId),date=String(b.date||""),records=Array.isArray(b.records)?b.records:[];
+      if(!Number.isSafeInteger(classId)||classId<1||!/^\d{4}-\d{2}-\d{2}$/.test(date)||records.length>100)return json({success:false,message:"کلاس، تاریخ یا فهرست دانش‌آموزان معتبر نیست."},400);
+      const cls=await env.DB.prepare("SELECT teacher_id AS teacherId FROM school_classes WHERE id=?").bind(classId).first();
+      if(!cls)return json({success:false,message:"کلاس پیدا نشد."},404);
+      if(!elevated&&Number(cls.teacherId)!==Number(me.id))return json({success:false,message:"فقط معلم همان کلاس یا مدیر مجاز است."},403);
+      const statements=[];
+      for(const row of records){
+        const userId=Number(row.userId),status=String(row.status||"");
+        if(!Number.isSafeInteger(userId)||!["present","absent","late","excused"].includes(status))return json({success:false,message:"وضعیت یکی از دانش‌آموزان معتبر نیست."},400);
+        const member=await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(classId,userId).first();
+        if(!member) return json({success:false,message:"یکی از کاربران عضو این کلاس نیست."},400);
+        const note=String(row.note||"").trim().slice(0,240);
+        statements.push(env.DB.prepare("INSERT INTO school_attendance(class_id,user_id,attendance_date,status,note,recorded_by) VALUES(?,?,?,?,?,?) ON CONFLICT(class_id,user_id,attendance_date) DO UPDATE SET status=excluded.status,note=excluded.note,recorded_by=excluded.recorded_by,created_at=CURRENT_TIMESTAMP").bind(classId,userId,date,status,note,me.id));
+      }
+      if(statements.length)await env.DB.batch(statements);
+      return json({success:true,message:"حضور و غیاب ذخیره شد.",count:statements.length});
+    }
     if(path==="/api/platform/support"&&method==="GET"){
       const isCreator=["creator","owner"].includes(String(me.role||"").toLowerCase());
       const tickets=await env.DB.prepare("SELECT t.id,t.user_id AS userId,t.subject,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt,u.full_name AS fullName,u.username FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE (?=1 OR t.user_id=?) ORDER BY CASE WHEN t.status='open' THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 200").bind(isCreator?1:0,me.id).all();
