@@ -1253,7 +1253,9 @@ async function handleApi(request, env) {
         (SELECT COUNT(*) FROM school_quiz_events e WHERE e.quiz_id=a.quiz_id AND e.user_id=a.user_id) AS focusLossCount
         FROM school_quiz_attempts a JOIN users u ON u.id=a.user_id WHERE a.quiz_id=? ORDER BY a.submitted_at DESC`).bind(quizId).all();
       const qs=await env.DB.prepare("SELECT id,prompt,question_type AS type,options_json AS optionsJson,correct_index AS correctIndex FROM school_quiz_questions WHERE quiz_id=? ORDER BY id").bind(quizId).all();
-      return json({success:true,quiz,questions:(qs.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(rows.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")}))});
+      const focusEvents=await env.DB.prepare(`SELECT e.user_id AS userId,u.full_name AS studentName,u.username,COUNT(*) AS focusLossCount,MAX(e.created_at) AS lastEvent
+        FROM school_quiz_events e JOIN users u ON u.id=e.user_id WHERE e.quiz_id=? GROUP BY e.user_id ORDER BY lastEvent DESC`).bind(quizId).all();
+      return json({success:true,quiz,questions:(qs.results||[]).map(q=>({...q,options:JSON.parse(q.optionsJson||"[]")})),attempts:(rows.results||[]).map(a=>({...a,answers:JSON.parse(a.answersJson||"{}")})),focusEvents:focusEvents.results||[]});
     }
     const quizDetail=path.match(/^\/api\/platform\/quizzes\/(\d+)$/);
     if(quizDetail&&method==="GET"){
