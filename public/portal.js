@@ -136,7 +136,7 @@ async function mountMessengerHub(){
 }
 async function go(key){if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();await mountMessengerHub();return}
  $p("portalMessages").style.display="none";await render(key);}
-function page(title,desc,content){const w=$p("portalWorkspace");let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p></div></div>'+content;w.append(el);return el;}
+function page(title,desc,content){const w=$p("portalWorkspace");if($p("portalMessages"))$p("portalMessages").style.display="none";let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
 
 function mountVirtualClassroom(area){
