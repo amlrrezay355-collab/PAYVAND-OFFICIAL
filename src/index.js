@@ -1090,7 +1090,7 @@ async function handleApi(request, env) {
       if(audience==="all"&&!isCreator)return json({success:false,message:"فقط سازنده می‌تواند اعلان سراسری منتشر کند."},403);
       if(audience==="class"){
         if(!classId)return json({success:false,message:"کلاس اعلان را انتخاب کن."},400);
-        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? undefined").bind(classId,me.id,isPlatformManager(me)?1:0).first();
+        const owns=await env.DB.prepare("SELECT 1 AS ok FROM school_classes c WHERE c.id=? AND (c.teacher_id=? OR ?=1)").bind(classId,me.id,isPlatformManager(me)?1:0).first();
         if(!owns)return json({success:false,message:"اجازه انتشار در این کلاس را نداری."},403);
       }
       const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
@@ -1240,7 +1240,7 @@ async function handleApi(request, env) {
     if(quizDetail&&method==="POST"){
       const quizId=Number(quizDetail[1]);let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const quiz=await env.DB.prepare(`SELECT q.id,q.class_id AS classId,q.created_by AS createdBy,q.due_at AS dueAt
-        FROM school_quizzes q undefined`).bind(quizId,me.id).first();
+        FROM school_quizzes q WHERE q.id=? AND (q.created_by=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=q.class_id AND m.user_id=?))`).bind(quizId,me.id,me.id).first();
       if(!quiz)return json({success:false,message:"این آزمون برای کلاس شما نیست."},403);
       if(quiz.dueAt&&Date.parse(quiz.dueAt)<=Date.now())return json({success:false,message:"مهلت این آزمون به پایان رسیده است."},410);
       if(await env.DB.prepare("SELECT 1 FROM school_quiz_attempts WHERE quiz_id=? AND user_id=?").bind(quizId,me.id).first())return json({success:false,message:"پاسخ این آزمون قبلاً ثبت شده است."},409);
