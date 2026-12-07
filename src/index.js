@@ -927,10 +927,10 @@ async function handleApi(request, env) {
       await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,'گروه گفت‌وگوی رسمی کلاس',c.created_by,c.id FROM school_classes c WHERE NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").run();
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN platform_class_members m ON m.class_id=g.class_id WHERE g.class_id IS NOT NULL").run();
       const rows=await env.DB.prepare(`SELECT c.id,c.name,c.subject,c.description,c.join_code AS joinCode,c.teacher_id AS teacherId,
-        u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember
+        u.full_name AS teacherName,c.created_at AS createdAt,(SELECT g.id FROM school_groups g WHERE g.class_id=c.id LIMIT 1) AS groupId,EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?) AS isMember,EXISTS(SELECT 1 FROM platform_class_members mt WHERE mt.class_id=c.id AND mt.user_id=? AND mt.member_role='teacher') AS isTeacher
         FROM school_classes c JOIN users u ON u.id=c.teacher_id
         WHERE (?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))
-        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id,isPlatformManager(me)?1:0,me.id,me.id).all();
+        ORDER BY CASE WHEN c.name LIKE 'هفتم%' THEN 1 WHEN c.name LIKE 'هشتم%' THEN 2 WHEN c.name LIKE 'نهم%' THEN 3 ELSE 4 END,c.name`).bind(me.id,me.id,isPlatformManager(me)?1:0,me.id,me.id).all();
       return json({success:true,classes:(rows.results||[]).map(c=>({...c,joinCode:isPlatformTeacher(me)?c.joinCode:null}))});
     }
 
