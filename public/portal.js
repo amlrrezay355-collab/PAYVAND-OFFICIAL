@@ -572,7 +572,11 @@ async function classroomEnter(area,classId,className,action){
     classroomSetStatus(state,"در حال درخواست دسترسی رسانه از مرورگر…");
     state.localStream=await classroomAcquireMedia();
     classroomSetTile(state,portalUser.id,state.isHost?"دبیر · شما":"شما",state.localStream,true);
-    state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleMedia(state,btn.dataset.media)));\n    studio.querySelectorAll("[data-toggle-panel]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleSidePanel(state,btn.dataset.togglePanel)));\n    studio.querySelectorAll("[data-request-permission]").forEach(btn=>btn.addEventListener("click",()=>classroomRequestPermission(state,btn.dataset.requestPermission)));\n    studio.querySelector("#pvClassroomUpload")?.addEventListener("change",event=>classroomUploadMaterial(state,event.target.files?.[0]));\n    classroomSetupBoard(state);
+    state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleMedia(state,btn.dataset.media)));
+    studio.querySelectorAll("[data-toggle-panel]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleSidePanel(state,btn.dataset.togglePanel)));
+    studio.querySelectorAll("[data-request-permission]").forEach(btn=>btn.addEventListener("click",()=>classroomRequestPermission(state,btn.dataset.requestPermission)));
+    studio.querySelector("#pvClassroomUpload")?.addEventListener("change",event=>classroomUploadMaterial(state,event.target.files?.[0]));
+    classroomSetupBoard(state);
     state.controlsNode.querySelector("[data-audio-unlock]")?.addEventListener("click",()=>classroomUnlockAudio(state));
     const fullscreenButton=studio.querySelector("#pvClassroomFullscreen");
     fullscreenButton?.addEventListener("click",async()=>{
