@@ -1009,7 +1009,7 @@ async function handleApi(request, env) {
       return json({success:true,canSpeak:!!canSpeak});
     }
 
-    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat|ice))?$/);
+    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat|ice|requests|permissions|board|materials))?$/);
     if(classroomRoute){
       const classId=Number(classroomRoute[1]),action=classroomRoute[2]||"status";
       const access=await classroomAccess(classId);
@@ -1109,6 +1109,106 @@ async function handleApi(request, env) {
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const rows=await env.DB.prepare("SELECT user_id AS userId,display_name AS displayName,role,can_speak AS canSpeak,last_seen AS lastSeen FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=? ORDER BY CASE WHEN user_id=? THEN 0 ELSE 1 END,joined_at").bind(room.id,cutoff,room.hostId).all();
         return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:30});
+      }
+      if(action==="requests"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+        if(b.requestId){
+          if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند درخواست‌ها را بررسی کند."},403);
+          const requestId=Number(b.requestId),status=b.grant===true?"granted":"denied";
+          const item=await env.DB.prepare("SELECT id,user_id AS userId,request_type AS requestType FROM classroom_requests WHERE id=? AND room_id=? AND status='pending'").bind(requestId,room.id).first();
+          if(!item)return json({success:false,message:"درخواست در انتظار پیدا نشد."},404);
+          const permissionMap={microphone:"microphone",camera:"camera",board:"board",materials:"materials",screen:"screen"};
+          const permission=permissionMap[item.requestType]||"help";
+          await env.DB.prepare("UPDATE classroom_requests SET status=?,handled_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,requestId).run();
+          if(status==="granted"&&permission!=="help"){
+            await env.DB.prepare("INSERT INTO classroom_participant_permissions(room_id,user_id,permission,enabled,updated_by) VALUES(?,?,?,1,?) ON CONFLICT(room_id,user_id,permission) DO UPDATE SET enabled=1,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(room.id,item.userId,permission,me.id).run();
+            if(permission==="microphone")await env.DB.prepare("UPDATE classroom_participants SET can_speak=1 WHERE room_id=? AND user_id=?").bind(room.id,item.userId).run();
+          }
+          return json({success:true,status,permission});
+        }
+        const type=String(b.requestType||"help");
+        if(!["help","microphone","camera","board","materials","screen"].includes(type))return json({success:false,message:"نوع درخواست معتبر نیست."},400);
+        if(Number(room.hostId)===Number(me.id))return json({success:false,message:"دبیر نیازی به درخواست دسترسی ندارد."},400);
+        const existing=await env.DB.prepare("SELECT id FROM classroom_requests WHERE room_id=? AND user_id=? AND request_type=? AND status='pending'").bind(room.id,me.id,type).first();
+        if(existing)return json({success:true,requestId:existing.id,message:"درخواست قبلی هنوز در انتظار بررسی است."});
+        const saved=await env.DB.prepare("INSERT INTO classroom_requests(room_id,user_id,display_name,request_type) SELECT ?,?,display_name,? FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id,type,room.id,me.id).run();
+        return json({success:true,requestId:Number(saved.meta.last_row_id),message:"درخواست برای دبیر ارسال شد."},201);
+      }
+      if(action==="requests"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر درخواست‌ها را می‌بیند."},403);
+        const rows=await env.DB.prepare("SELECT id,user_id AS userId,display_name AS displayName,request_type AS requestType,created_at AS createdAt FROM classroom_requests WHERE room_id=? AND status='pending' ORDER BY id DESC LIMIT 30").bind(room.id).all();
+        return json({success:true,requests:rows.results||[]});
+      }
+      if(action==="permissions"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const rows=await env.DB.prepare("SELECT user_id AS userId,permission,enabled FROM classroom_participant_permissions WHERE room_id=? AND (user_id=? OR ?=1 OR ?=2)").bind(room.id,me.id,(access.manager||Number(room.hostId)===Number(me.id))?1:0,(access.manager||Number(room.hostId)===Number(me.id))?2:0).all();
+        return json({success:true,permissions:rows.results||[]});
+      }
+      if(action==="permissions"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند دسترسی‌ها را تغییر دهد."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+        const userId=Number(b.userId),permission=String(b.permission||""),enabled=b.enabled===true?1:0;
+        if(!Number.isSafeInteger(userId)||!["microphone","camera","board","materials","screen","chat"].includes(permission))return json({success:false,message:"دسترسی انتخاب‌شده معتبر نیست."},400);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,userId).first();
+        if(!active)return json({success:false,message:"شرکت‌کننده فعال نیست."},404);
+        await env.DB.prepare("INSERT INTO classroom_participant_permissions(room_id,user_id,permission,enabled,updated_by) VALUES(?,?,?,?,?) ON CONFLICT(room_id,user_id,permission) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(room.id,userId,permission,enabled,me.id).run();
+        if(permission==="microphone")await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=?").bind(enabled,room.id,userId).run();
+        return json({success:true,userId,permission,enabled:!!enabled});
+      }
+      if(action==="board"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const after=Math.max(0,Number(url.searchParams.get("after")||0)||0);
+        const rows=await env.DB.prepare("SELECT id,event_json AS event,user_id AS userId FROM classroom_board_events WHERE room_id=? AND id>? ORDER BY id ASC LIMIT 100").bind(room.id,after).all();
+        return json({success:true,events:(rows.results||[]).map(x=>({...x,event:(()=>{try{return JSON.parse(x.event)}catch{return {}}})()}))});
+      }
+      if(action==="board"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"داده تخته معتبر نیست."},400)}
+        const event=b.event||{},kind=String(event.type||"");
+        const canDraw=access.manager||Number(room.hostId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='board' AND enabled=1").bind(room.id,me.id).first());
+        if(!canDraw)return json({success:false,message:"برای نوشتن روی تخته باید دبیر اجازه بدهد."},403);
+        if(!["stroke","text","clear"].includes(kind))return json({success:false,message:"نوع عملیات تخته معتبر نیست."},400);
+        const encoded=JSON.stringify(event);
+        if(encoded.length>12000)return json({success:false,message:"عملیات تخته بیش از حد بزرگ است."},413);
+        const saved=await env.DB.prepare("INSERT INTO classroom_board_events(room_id,user_id,event_json) VALUES(?,?,?)").bind(room.id,me.id,encoded).run();
+        return json({success:true,id:Number(saved.meta.last_row_id)},201);
+      }
+      if(action==="materials"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const id=Number(url.searchParams.get("id")||0);
+        if(id){const item=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,data_url AS dataUrl FROM classroom_materials WHERE room_id=? AND id=?").bind(room.id,id).first();return item?json({success:true,material:item}):json({success:false,message:"فایل پیدا نشد."},404);}
+        const rows=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,created_at AS createdAt FROM classroom_materials WHERE room_id=? ORDER BY id DESC LIMIT 20").bind(room.id).all();
+        return json({success:true,materials:rows.results||[]});
+      }
+      if(action==="materials"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند فایل آموزشی بارگذاری کند."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"فایل معتبر نیست."},400)}
+        const name=String(b.fileName||"فایل آموزشی").replace(/[<>\r\n]/g,"").slice(0,120),mime=String(b.mimeType||""),data=String(b.dataUrl||"");
+        if(!["image/png","image/jpeg","image/webp","application/pdf"].includes(mime)||!data.startsWith("data:"+mime+";base64,")||data.length>1400000)return json({success:false,message:"فقط تصویر PNG/JPG/WEBP یا PDF تا حجم تقریبی ۱ مگابایت مجاز است."},400);
+        const saved=await env.DB.prepare("INSERT INTO classroom_materials(room_id,uploader_id,file_name,mime_type,data_url) VALUES(?,?,?,?,?)").bind(room.id,me.id,name,mime,data).run();
+        return json({success:true,id:Number(saved.meta.last_row_id),fileName:name,mimeType:mime},201);
       }
       if(action==="chat"&&method==="GET"){
         const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
