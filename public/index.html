@@ -205,6 +205,18 @@ body.light-mode .saved-contact{border-color:#d5dfeb}
 body:not(.light-mode) .pv-messenger-tabs{border-color:#30465f}body:not(.light-mode) .pv-messenger-tabs button{background:#203650;color:#c5d5e7;border-color:#38516d}body:not(.light-mode) .pv-messenger-tabs button.active{background:#254b72;color:#fff}body:not(.light-mode) .pv-unified-item{color:#edf5ff;border-color:#30465f}body:not(.light-mode) .pv-unified-item:hover{background:#203a56}body:not(.light-mode) .pv-unified-meta b{color:#edf5ff}body:not(.light-mode) .pv-unified-meta small{color:#9aacc0}
 .pv-code-toggle{border:1px solid #d5e4f5;background:#f2f7fd;color:#3478bd;cursor:pointer;padding:7px 12px}
 @media(max-width:760px){.pv-messenger-tabs{padding:7px;gap:5px}.pv-messenger-tabs button{padding:8px 10px}.pv-unified-item{padding:10px 8px}.pv-unified-avatar{width:39px;height:39px}}
+ 
+#notificationBell{flex:0 0 auto}
+#notificationsModal .messenger-modal-card{width:min(520px,calc(100vw - 28px))}
+.notification-item{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);cursor:pointer;text-align:right}
+.notification-item.unread{border-color:#78a9df;background:var(--panel2)}
+.notification-item .notification-dot{width:8px;height:8px;border-radius:50%;background:#3988df;flex:0 0 8px;margin-top:6px}
+.notification-item.read .notification-dot{background:transparent}
+.notification-item b{display:block;font-size:13px;margin-bottom:4px}
+.notification-item p{margin:0;font-size:12px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+.notification-item small{display:block;font-size:10px;color:var(--muted);margin-top:5px}
+@media(max-width:600px){#notificationBell{width:36px;height:36px}.dash-actions{gap:6px}}
+
 </style>
   <link rel="stylesheet" href="/portal.css?v=19">
 <style>
@@ -388,6 +400,7 @@ body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
  <header class="dash-head">
   <div class="brand"><div class="logo">پ</div><div>پیوند<small>پیام‌رسان مدرسه</small></div></div>
   <div class="dash-actions">
+    <button type="button" id="notificationBell" onclick="openNotifications()" aria-label="اعلان‌ها" style="position:relative;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;width:40px;height:40px;cursor:pointer;font-size:18px">♢<span id="notificationBadge" style="display:none;position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#e14e5b;color:#fff;font-size:10px;line-height:17px">0</span></button>
   <span id="topUser" style="color:var(--muted);font-size:13px"></span>
   <div class="menu-anchor"><button class="menu-trigger" id="menuTrigger" aria-label="منوی بیشتر" onclick="toggleMoreMenu()">⋮</button>
    <div class="more-menu" id="moreMenu">
@@ -429,6 +442,16 @@ body:not(.light-mode) .messenger-create-menu button:hover{background:#203a56}
 </div>
 
 
+<div class="messenger-modal" id="notificationsModal" onclick="if(event.target===this)closeNotifications()">
+ <section class="messenger-modal-card" style="max-width:520px">
+  <button type="button" class="messenger-modal-close" onclick="closeNotifications()">×</button>
+  <div class="messenger-modal-icon">♢</div><h3>اعلان‌های پیوند</h3>
+  <p>پیام‌های تازه و اطلاعیه‌های مربوط به حساب تو</p>
+  <div style="display:flex;justify-content:flex-end;margin:8px 0"><button type="button" class="btn secondary" onclick="markAllNotificationsRead()">خواندن همه</button></div>
+  <div id="notificationsList" style="display:grid;gap:8px;max-height:55vh;overflow:auto;text-align:right"><div class="empty-state">در حال دریافت اعلان‌ها...</div></div>
+  <div id="notificationsNotice" class="messenger-modal-notice" aria-live="polite"></div>
+ </section>
+</div>
 <div class="messenger-modal" id="newContactModal" onclick="if(event.target===this)closeNewContact()">
  <form class="messenger-modal-card" id="newContactForm">
   <button type="button" class="messenger-modal-close" onclick="closeNewContact()">×</button>
@@ -646,10 +669,12 @@ function showDashboard(user){
  $("topUser").textContent = user.fullName || user.username || "کاربر";
  currentUserId = user.id;
  loadConversations();
+ startNotificationPolling();
 
 }
 
 async function logout(){
+ if(notificationPollTimer){clearInterval(notificationPollTimer);notificationPollTimer=null;}
  try{
   await fetch("/api/logout",{
    method:"POST",
@@ -954,6 +979,65 @@ $("newContactForm").addEventListener("submit",async e=>{
  finally{btn.disabled=false;btn.textContent="افزودن مخاطب"}
 });
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
+
+let notificationPollTimer=null;
+let latestNotificationId=0;
+let notificationFirstLoad=true;
+let notificationItems=[];
+function updateNotificationBadge(count){
+ const badge=$("notificationBadge");if(!badge)return;
+ const n=Number(count||0);badge.textContent=n>99?"99+":String(n);badge.style.display=n>0?"inline-block":"none";
+}
+function notificationTime(value){try{return new Date(value).toLocaleString("fa-IR",{dateStyle:"short",timeStyle:"short"})}catch{return value||""}}
+async function refreshNotifications(){
+ if(!currentUserId)return;
+ try{
+  const response=await fetch("/api/platform/notifications",{credentials:"same-origin",cache:"no-store"});
+  const data=await response.json();if(!response.ok||!data.success)return;
+  notificationItems=data.notifications||[];updateNotificationBadge(data.unread||0);
+  const newest=notificationItems.reduce((n,x)=>Math.max(n,Number(x.id)||0),0);
+  if(notificationFirstLoad){latestNotificationId=newest;notificationFirstLoad=false;return;}
+  const fresh=notificationItems.filter(x=>Number(x.id)>latestNotificationId);
+  if(fresh.length&&"Notification"in window&&Notification.permission==="granted"){
+   fresh.slice(0,3).reverse().forEach(item=>{try{const note=new Notification(item.title||"اعلان جدید در پیوند",{body:item.body||"برای مشاهده وارد پیوند شو.",icon:"/icon.svg",tag:"payvand-"+item.id});note.onclick=()=>{window.focus();openNotifications();note.close();};}catch{}});
+  }
+  latestNotificationId=Math.max(latestNotificationId,newest);
+  if($("notificationsModal")?.classList.contains("show"))renderNotifications();
+ }catch(error){console.warn("Notification refresh failed");}
+}
+function renderNotifications(){
+ const box=$("notificationsList");if(!box)return;box.textContent="";
+ if(!notificationItems.length){box.innerHTML='<div class="empty-state">هنوز اعلانی دریافت نکرده‌ای.</div>';return;}
+ notificationItems.forEach(item=>{
+  const row=document.createElement("button");row.type="button";row.className="notification-item "+(item.readAt?"read":"unread");
+  const dot=document.createElement("span");dot.className="notification-dot";
+  const content=document.createElement("div");content.style.flex="1";
+  const title=document.createElement("b");title.textContent=item.title||"اعلان پیوند";
+  const body=document.createElement("p");body.textContent=item.body||"";
+  const time=document.createElement("small");time.textContent=notificationTime(item.createdAt);
+  content.append(title,body,time);row.append(dot,content);
+  row.addEventListener("click",async()=>{if(!item.readAt){await fetch("/api/platform/notifications/"+item.id+"/read",{method:"POST",credentials:"same-origin"});item.readAt=new Date().toISOString();await refreshNotifications();renderNotifications();}});
+  box.append(row);
+ });
+}
+async function openNotifications(){
+ $("notificationsModal").classList.add("show");
+ if("Notification"in window&&Notification.permission==="default"){
+  try{await Notification.requestPermission();}catch{}
+ }
+ await refreshNotifications();renderNotifications();
+}
+function closeNotifications(){$("notificationsModal").classList.remove("show")}
+async function markAllNotificationsRead(){
+ try{const r=await fetch("/api/platform/notifications/read-all",{method:"POST",credentials:"same-origin"});if(!r.ok)throw new Error("ذخیره انجام نشد.");await refreshNotifications();renderNotifications();}
+ catch(e){$("notificationsNotice").textContent=e.message;}
+}
+function startNotificationPolling(){
+ if(notificationPollTimer)clearInterval(notificationPollTimer);
+ notificationFirstLoad=true;latestNotificationId=0;refreshNotifications();
+ notificationPollTimer=setInterval(refreshNotifications,10000);
+}
+
 restoreSession();
 </script>
   <script src="/portal.js?v=67"></script>
