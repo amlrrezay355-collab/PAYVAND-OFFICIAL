@@ -214,30 +214,29 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
   pc.remoteStream=new MediaStream();
   pc.ontrack=event=>{
-    const incoming=event.streams&&event.streams[0];
-    if(incoming){
-      pc.remoteStream=incoming;
-    }else if(event.track&&!pc.remoteStream.getTracks().some(t=>t.id===event.track.id)){
-      pc.remoteStream.addTrack(event.track);
-    }
+    const track=event.track;
+    if(track&&!pc.remoteStream.getTracks().some(t=>t.id===track.id))pc.remoteStream.addTrack(track);
     const renderRemote=()=>{
       const stream=pc.remoteStream;
       classroomSetTile(state,remoteId,state.peerNames.get(remoteId),stream,false);
       const tile=state.videoGrid?.querySelector('[data-video-user="'+String(remoteId)+'"]');
       const video=tile?.querySelector("video");
       if(video){
+        video.setAttribute("autoplay","");
+        video.setAttribute("playsinline","");
         video.muted=true;
         video.autoplay=true;
         video.playsInline=true;
         if(video.srcObject!==stream)video.srcObject=stream;
-        video.play().catch(error=>classroomSetStatus(state,"ویدئوی دریافتی آماده است اما مرورگر پخش آن را متوقف کرد: "+error.message));
+        video.play().catch(error=>classroomSetStatus(state,"تصویر دریافت شد اما پخش مرورگر مسدود شد: "+error.message));
       }
+      if(track?.kind==="video")classroomSetStatus(state,"ترک تصویر از "+(state.peerNames.get(remoteId)||"شرکت‌کننده")+" دریافت شد؛ وضعیت: "+track.readyState+(track.muted?" (در انتظار فریم)":""));
     };
     renderRemote();
-    if(event.track){
-      event.track.onunmute=renderRemote;
-      event.track.onended=()=>classroomSetStatus(state,"یکی از رسانه‌های شرکت‌کننده قطع شد.");
-      if(event.track.kind==="video")event.track.onmute=()=>classroomSetStatus(state,"جریان تصویر شرکت‌کننده موقتاً متوقف شده است.");
+    if(track){
+      track.addEventListener("unmute",renderRemote);
+      track.addEventListener("mute",()=>{if(track.kind==="video")classroomSetStatus(state,"ارسال فریم ویدئو از دستگاه مقابل موقتاً متوقف شده است.");});
+      track.addEventListener("ended",()=>classroomSetStatus(state,"رسانه شرکت‌کننده قطع شد."));
     }
   };
   pc.onicecandidate=event=>{if(event.candidate)classroomSendSignal(state,remoteId,"candidate",event.candidate.toJSON?event.candidate.toJSON():event.candidate);};
@@ -367,6 +366,149 @@ async function classroomToggleMedia(state,kind){
 function classroomBroadcast(state,data,exceptId){
   const message=JSON.stringify(data);
   for(const [id,ch] of state.channels)if(id!==Number(exceptId)&&ch.readyState==="open")try{ch.send(message)}catch{}
+}
+function classroomCanUse(state,key){return !!(state.isHost||state.permissions?.[key]);}
+async function classroomLoadPermissions(state){
+  try{
+    const d=await request("classrooms/"+state.classId+"/permissions");
+    const mine={};
+    for(const p of d.permissions||[])if(Number(p.userId)===Number(portalUser.id))mine[p.permission]=!!p.enabled;
+    state.permissions=mine;
+    classroomRefreshControls(state);
+    classroomRefreshBoardTools(state);
+  }catch(error){classroomSetStatus(state,"دریافت دسترسی‌های کلاس انجام نشد: "+error.message);}
+}
+async function classroomSetPermission(state,userId,permission,enabled){
+  await request("classrooms/"+state.classId+"/permissions","POST",{userId:Number(userId),permission,enabled:!!enabled});
+  await classroomSyncParticipants(state);
+  await classroomLoadPermissions(state);
+}
+async function classroomRequestPermission(state,requestType){
+  try{
+    const d=await request("classrooms/"+state.classId+"/requests","POST",{requestType});
+    classroomSetStatus(state,d.message||"درخواست برای دبیر فرستاده شد.");
+  }catch(error){classroomSetStatus(state,error.message);}
+}
+async function classroomLoadRequests(state){
+  if(!state.isHost||state.closed||state.requestsBusy)return;
+  state.requestsBusy=true;
+  try{
+    const d=await request("classrooms/"+state.classId+"/requests");
+    state.requestsNode.textContent="";
+    for(const item of d.requests||[]){
+      const row=document.createElement("div");row.className="pv-classroom-request";
+      const label=document.createElement("span");label.textContent=item.displayName+" · "+({help:"درخواست کمک",microphone:"میکروفون",camera:"دوربین",board:"وایت‌برد",materials:"فایل آموزشی",screen:"اشتراک صفحه"}[item.requestType]||item.requestType);
+      const approve=document.createElement("button");approve.type="button";approve.textContent="اجازه";
+      approve.addEventListener("click",async()=>{approve.disabled=true;try{await request("classrooms/"+state.classId+"/requests","POST",{requestId:item.id,grant:true});await classroomLoadRequests(state);await classroomSyncParticipants(state);}catch(e){classroomSetStatus(state,e.message)}});
+      const deny=document.createElement("button");deny.type="button";deny.textContent="رد";
+      deny.addEventListener("click",async()=>{deny.disabled=true;try{await request("classrooms/"+state.classId+"/requests","POST",{requestId:item.id,grant:false});await classroomLoadRequests(state);}catch(e){classroomSetStatus(state,e.message)}});
+      row.append(label,approve,deny);state.requestsNode.append(row);
+    }
+  }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
+  finally{state.requestsBusy=false;}
+}
+function classroomDrawBoardEvent(state,event){
+  const canvas=state.boardCanvas,ctx=canvas?.getContext("2d");if(!ctx||!event)return;
+  if(event.type==="clear"){ctx.clearRect(0,0,canvas.width,canvas.height);return;}
+  if(event.type==="text"){ctx.fillStyle=event.color||"#172554";ctx.font="bold 26px sans-serif";ctx.fillText(String(event.text||"").slice(0,160),Number(event.x||0)*canvas.width,Number(event.y||0)*canvas.height);return;}
+  if(event.type==="stroke"&&Array.isArray(event.points)&&event.points.length>1){
+    ctx.strokeStyle=event.color||"#1d4ed8";ctx.lineWidth=Number(event.width)||4;ctx.lineCap="round";ctx.lineJoin="round";
+    ctx.beginPath();ctx.moveTo(event.points[0][0]*canvas.width,event.points[0][1]*canvas.height);
+    for(const point of event.points.slice(1))ctx.lineTo(point[0]*canvas.width,point[1]*canvas.height);
+    ctx.stroke();
+  }
+}
+async function classroomSendBoardEvent(state,event){
+  try{const d=await request("classrooms/"+state.classId+"/board","POST",{event});state.boardCursor=Math.max(state.boardCursor,Number(d.id)||0);}
+  catch(error){classroomSetStatus(state,error.message);}
+}
+async function classroomLoadBoard(state){
+  if(state.closed||state.boardBusy)return;state.boardBusy=true;
+  try{
+    const d=await request("classrooms/"+state.classId+"/board?after="+state.boardCursor);
+    for(const item of d.events||[]){
+      state.boardCursor=Math.max(state.boardCursor,Number(item.id)||0);
+      if(Number(item.userId)!==Number(portalUser.id))classroomDrawBoardEvent(state,item.event);
+    }
+  }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
+  finally{state.boardBusy=false;}
+}
+function classroomRefreshBoardTools(state){
+  const allowed=classroomCanUse(state,"board");
+  if(state.boardDrawButton)state.boardDrawButton.disabled=!allowed;
+  if(state.boardTextButton)state.boardTextButton.disabled=!allowed;
+  if(state.boardClearButton)state.boardClearButton.disabled=!allowed;
+  if(state.boardCanvas)state.boardCanvas.style.cursor=allowed?"crosshair":"default";
+}
+function classroomSetupBoard(state){
+  const canvas=state.boardCanvas;if(!canvas)return;
+  canvas.width=1000;canvas.height=560;
+  const ctx=canvas.getContext("2d");ctx.lineCap="round";ctx.lineJoin="round";
+  let drawing=false,points=[];
+  canvas.addEventListener("pointerdown",event=>{
+    if(!classroomCanUse(state,"board"))return;
+    drawing=true;points=[];canvas.setPointerCapture(event.pointerId);
+    const r=canvas.getBoundingClientRect(),x=(event.clientX-r.left)/r.width,y=(event.clientY-r.top)/r.height;
+    points.push([x,y]);ctx.strokeStyle="#1d4ed8";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x*canvas.width,y*canvas.height);
+  });
+  canvas.addEventListener("pointermove",event=>{
+    if(!drawing)return;
+    const r=canvas.getBoundingClientRect(),x=(event.clientX-r.left)/r.width,y=(event.clientY-r.top)/r.height;
+    points.push([x,y]);ctx.lineTo(x*canvas.width,y*canvas.height);ctx.stroke();
+  });
+  const finish=()=>{if(!drawing)return;drawing=false;if(points.length>1)classroomSendBoardEvent(state,{type:"stroke",points,color:"#1d4ed8",width:4});};
+  canvas.addEventListener("pointerup",finish);canvas.addEventListener("pointercancel",finish);
+  state.boardDrawButton?.addEventListener("click",()=>classroomSetStatus(state,allowed?"روی تخته بکش.":"برای نوشتن روی تخته از دبیر اجازه بگیر."));
+  state.boardTextButton?.addEventListener("click",async()=>{
+    if(!classroomCanUse(state,"board"))return;
+    const value=prompt("متن موردنظر برای درج روی تخته:");
+    if(!value?.trim())return;
+    const event={type:"text",text:value.trim().slice(0,160),x:.08,y:.18,color:"#172554"};
+    classroomDrawBoardEvent(state,event);await classroomSendBoardEvent(state,event);
+  });
+  state.boardClearButton?.addEventListener("click",async()=>{
+    if(!classroomCanUse(state,"board"))return;
+    const event={type:"clear"};classroomDrawBoardEvent(state,event);await classroomSendBoardEvent(state,event);
+  });
+  classroomRefreshBoardTools(state);
+}
+async function classroomLoadMaterials(state){
+  if(state.closed||state.materialsBusy)return;state.materialsBusy=true;
+  try{
+    const d=await request("classrooms/"+state.classId+"/materials");
+    state.materialsList.textContent="";
+    for(const item of d.materials||[]){
+      const btn=document.createElement("button");btn.type="button";btn.className="pv-classroom-material-link";btn.textContent=item.fileName;
+      btn.addEventListener("click",async()=>{
+        try{
+          const detail=await request("classrooms/"+state.classId+"/materials?id="+item.id);
+          state.materialViewer.textContent="";
+          const close=document.createElement("button");close.type="button";close.textContent="بستن فایل";close.addEventListener("click",()=>{state.materialViewer.textContent="";});
+          state.materialViewer.append(close);
+          if(item.mimeType==="application/pdf"){const frame=document.createElement("iframe");frame.src=detail.material.dataUrl;frame.title=item.fileName;frame.className="pv-classroom-material-frame";state.materialViewer.append(frame);}
+          else{const image=document.createElement("img");image.src=detail.material.dataUrl;image.alt=item.fileName;image.className="pv-classroom-material-image";state.materialViewer.append(image);}
+        }catch(error){classroomSetStatus(state,error.message);}
+      });
+      state.materialsList.append(btn);
+    }
+  }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
+  finally{state.materialsBusy=false;}
+}
+async function classroomUploadMaterial(state,file){
+  if(!state.isHost||!file)return;
+  if(file.size>1024*1024){classroomSetStatus(state,"حجم فایل باید کمتر از ۱ مگابایت باشد.");return;}
+  if(!["image/png","image/jpeg","image/webp","application/pdf"].includes(file.type)){classroomSetStatus(state,"فقط تصویر PNG/JPG/WEBP یا PDF قابل بارگذاری است.");return;}
+  const reader=new FileReader();
+  reader.onload=async()=>{try{await request("classrooms/"+state.classId+"/materials","POST",{fileName:file.name,mimeType:file.type,dataUrl:String(reader.result)});classroomSetStatus(state,"فایل آموزشی برای کلاس بارگذاری شد.");await classroomLoadMaterials(state);}catch(error){classroomSetStatus(state,error.message);}};
+  reader.onerror=()=>classroomSetStatus(state,"خواندن فایل ناموفق بود.");
+  reader.readAsDataURL(file);
+}
+function classroomToggleSidePanel(state,panel){
+  const grid=state.studio?.querySelector(".pv-classroom-session-grid");
+  if(!grid)return;
+  grid.classList.toggle("pv-hide-"+panel);
+  const btn=state.studio.querySelector('[data-toggle-panel="'+panel+'"]');
+  if(btn)btn.textContent=grid.classList.contains("pv-hide-"+panel)?"نمایش "+(panel==="people"?"شرکت‌کنندگان":"گفت‌وگو"):"بستن "+(panel==="people"?"شرکت‌کنندگان":"گفت‌وگو");
 }
 async function classroomLoadChat(state){
   if(state.closed||state.chatBusy)return;state.chatBusy=true;
