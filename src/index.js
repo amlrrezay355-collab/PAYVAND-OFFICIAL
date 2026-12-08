@@ -975,7 +975,7 @@ async function handleApi(request, env) {
     const classroomAccess=async classId=>{
       const cls=await env.DB.prepare("SELECT id,name,teacher_id AS teacherId FROM school_classes WHERE id=?").bind(classId).first();
       if(!cls)return {error:404,message:"کلاس پیدا نشد."};
-      const manager=isPlatformManager(me),assigned=Number(cls.teacherId)===Number(me.id);
+      const manager=isPlatformManager(me),assigned=Number(cls.teacherId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM class_teachers WHERE class_id=? AND teacher_id=?").bind(classId,me.id).first());
       const member=!!(await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(classId,me.id).first());
       if(!manager&&!assigned&&!member)return {error:403,message:"فقط اعضای همان کلاس می‌توانند وارد اتاق شوند."};
       return {cls,manager,assigned,member,canHost:manager||assigned};
@@ -1191,10 +1191,12 @@ async function handleApi(request, env) {
         return json({success:true,id:Number(saved.meta.last_row_id)},201);
       }
       if(action==="materials"&&method==="GET"){
-        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
         const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const canView=access.manager||access.assigned||Number(room.hostId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='materials' AND enabled=1").bind(room.id,me.id).first());
+        if(!canView)return json({success:false,message:"برای مشاهده فایل‌های درس باید دبیر دسترسی بدهد."},403);
         const id=Number(url.searchParams.get("id")||0);
         if(id){const item=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,data_url AS dataUrl FROM classroom_materials WHERE room_id=? AND id=?").bind(room.id,id).first();return item?json({success:true,material:item}):json({success:false,message:"فایل پیدا نشد."},404);}
         const rows=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,created_at AS createdAt FROM classroom_materials WHERE room_id=? ORDER BY id DESC LIMIT 20").bind(room.id).all();
