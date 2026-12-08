@@ -1001,7 +1001,7 @@ async function handleApi(request, env) {
       if(access.error)return json({success:false,message:access.message},access.error);
       const room=await env.DB.prepare("SELECT id,host_id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
       if(!room)return json({success:false,message:"کلاس مجازی فعال نیست."},404);
-      if(!access.manager&&Number(room.host_id)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده یا مدیر می‌تواند اجازه صحبت بدهد."},403);
+      if(!access.canHost)return json({success:false,message:"فقط دبیران کلاس یا مدیر می‌توانند اجازه صحبت بدهند."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const canSpeak=b.canSpeak===true?1:0;
       const changed=await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(canSpeak,room.id,targetId).run();
@@ -1049,7 +1049,7 @@ async function handleApi(request, env) {
         await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
           .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
-        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,canSpeak:isHost||access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
       }
       if(action==="ice"&&method==="POST"){
         if(!env.TURNIX_API_TOKEN)return json({success:false,message:"تنظیم امن TURN در سرور انجام نشده است."},503);
@@ -1117,7 +1117,7 @@ async function handleApi(request, env) {
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
         let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
         if(b.requestId){
-          if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند درخواست‌ها را بررسی کند."},403);
+          if(!access.canHost)return json({success:false,message:"فقط دبیران کلاس می‌توانند درخواست‌ها را بررسی کنند."},403);
           const requestId=Number(b.requestId),status=b.grant===true?"granted":"denied";
           const item=await env.DB.prepare("SELECT id,user_id AS userId,request_type AS requestType FROM classroom_requests WHERE id=? AND room_id=? AND status='pending'").bind(requestId,room.id).first();
           if(!item)return json({success:false,message:"درخواست در انتظار پیدا نشد."},404);
@@ -1132,7 +1132,7 @@ async function handleApi(request, env) {
         }
         const type=String(b.requestType||"help");
         if(!["help","microphone","camera","board","materials","screen"].includes(type))return json({success:false,message:"نوع درخواست معتبر نیست."},400);
-        if(Number(room.hostId)===Number(me.id))return json({success:false,message:"دبیر نیازی به درخواست دسترسی ندارد."},400);
+        if(access.canHost)return json({success:false,message:"دبیر نیازی به درخواست دسترسی ندارد."},400);
         const existing=await env.DB.prepare("SELECT id FROM classroom_requests WHERE room_id=? AND user_id=? AND request_type=? AND status='pending'").bind(room.id,me.id,type).first();
         if(existing)return json({success:true,requestId:existing.id,message:"درخواست قبلی هنوز در انتظار بررسی است."});
         const saved=await env.DB.prepare("INSERT INTO classroom_requests(room_id,user_id,display_name,request_type) SELECT ?,?,display_name,? FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id,type,room.id,me.id).run();
@@ -1141,7 +1141,7 @@ async function handleApi(request, env) {
       if(action==="requests"&&method==="GET"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
-        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر درخواست‌ها را می‌بیند."},403);
+        if(!access.canHost)return json({success:false,message:"فقط دبیران کلاس درخواست‌ها را می‌بینند."},403);
         const rows=await env.DB.prepare("SELECT id,user_id AS userId,display_name AS displayName,request_type AS requestType,created_at AS createdAt FROM classroom_requests WHERE room_id=? AND status='pending' ORDER BY id DESC LIMIT 30").bind(room.id).all();
         return json({success:true,requests:rows.results||[]});
       }
@@ -1156,7 +1156,7 @@ async function handleApi(request, env) {
       if(action==="permissions"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
-        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند دسترسی‌ها را تغییر دهد."},403);
+        if(!access.canHost)return json({success:false,message:"فقط دبیران کلاس می‌توانند دسترسی‌ها را تغییر دهند."},403);
         let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
         const userId=Number(b.userId),permission=String(b.permission||""),enabled=b.enabled===true?1:0;
         if(!Number.isSafeInteger(userId)||!["microphone","camera","board","materials","screen","chat"].includes(permission))return json({success:false,message:"دسترسی انتخاب‌شده معتبر نیست."},400);
@@ -1182,7 +1182,7 @@ async function handleApi(request, env) {
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
         let b;try{b=await request.json()}catch{return json({success:false,message:"داده تخته معتبر نیست."},400)}
         const event=b.event||{},kind=String(event.type||"");
-        const canDraw=access.manager||Number(room.hostId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='board' AND enabled=1").bind(room.id,me.id).first());
+        const canDraw=access.canHost||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='board' AND enabled=1").bind(room.id,me.id).first());
         if(!canDraw)return json({success:false,message:"برای نوشتن روی تخته باید دبیر اجازه بدهد."},403);
         if(!["stroke","text","clear"].includes(kind))return json({success:false,message:"نوع عملیات تخته معتبر نیست."},400);
         const encoded=JSON.stringify(event);
@@ -1195,7 +1195,7 @@ async function handleApi(request, env) {
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
         const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
-        const canView=access.manager||access.assigned||Number(room.hostId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='materials' AND enabled=1").bind(room.id,me.id).first());
+        const canView=access.canHost||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='materials' AND enabled=1").bind(room.id,me.id).first());
         if(!canView)return json({success:false,message:"برای مشاهده فایل‌های درس باید دبیر دسترسی بدهد."},403);
         const id=Number(url.searchParams.get("id")||0);
         if(id){const item=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,data_url AS dataUrl FROM classroom_materials WHERE room_id=? AND id=?").bind(room.id,id).first();return item?json({success:true,material:item}):json({success:false,message:"فایل پیدا نشد."},404);}
@@ -1205,7 +1205,7 @@ async function handleApi(request, env) {
       if(action==="materials"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
-        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند فایل آموزشی بارگذاری کند."},403);
+        if(!access.canHost)return json({success:false,message:"فقط دبیران کلاس می‌توانند فایل آموزشی بارگذاری کنند."},403);
         let b;try{b=await request.json()}catch{return json({success:false,message:"فایل معتبر نیست."},400)}
         const name=String(b.fileName||"فایل آموزشی").replace(/[<>\r\n]/g,"").slice(0,120),mime=String(b.mimeType||""),data=String(b.dataUrl||"");
         if(!["image/png","image/jpeg","image/webp","application/pdf"].includes(mime)||!data.startsWith("data:"+mime+";base64,")||data.length>1400000)return json({success:false,message:"فقط تصویر PNG/JPG/WEBP یا PDF تا حجم تقریبی ۱ مگابایت مجاز است."},400);
