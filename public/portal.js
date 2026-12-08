@@ -310,7 +310,7 @@ function classroomRenderParticipants(state){
     const name=document.createElement("b");name.textContent=p.displayName||"کاربر";
     const sub=document.createElement("small");sub.textContent=p.isHost?"دبیر برگزارکننده":(p.canSpeak?"اجازه صحبت دارد":"شنونده");
     meta.append(name,sub);row.append(avatar,meta);
-    if(state.isHost&&!p.isHost){
+    if((state.isTeacher||state.isManager)&&!p.isHost){
       const permit=document.createElement("button");permit.type="button";permit.className="pv-classroom-permission";
       permit.textContent=p.canSpeak?"لغو اجازه":"اجازه صحبت";
       permit.addEventListener("click",async()=>{
@@ -374,7 +374,7 @@ function classroomBroadcast(state,data,exceptId){
   const message=JSON.stringify(data);
   for(const [id,ch] of state.channels)if(id!==Number(exceptId)&&ch.readyState==="open")try{ch.send(message)}catch{}
 }
-function classroomCanUse(state,key){return !!(state.isHost||(key==="microphone"&&state.canSpeak)||(key==="camera"&&state.canSpeak)||state.permissions?.[key]);}
+function classroomCanUse(state,key){return !!(state.isHost||state.isTeacher||state.isManager||(key==="microphone"&&state.canSpeak)||state.permissions?.[key]);}
 async function classroomLoadPermissions(state){
   try{
     const d=await request("classrooms/"+state.classId+"/permissions");
@@ -382,7 +382,7 @@ async function classroomLoadPermissions(state){
     for(const p of d.permissions||[]){if(Number(p.userId)===Number(portalUser.id))mine[p.permission]=!!p.enabled;all[Number(p.userId)]=all[Number(p.userId)]||{};all[Number(p.userId)][p.permission]=!!p.enabled;}
     state.permissions=mine;state.allPermissions=all;
     classroomRefreshControls(state);
-    classroomRefreshBoardTools(state);if(state.isHost)classroomRenderParticipants(state);
+    classroomRefreshBoardTools(state);if(state.isTeacher||state.isManager)classroomRenderParticipants(state);
   }catch(error){classroomSetStatus(state,"دریافت دسترسی‌های کلاس انجام نشد: "+error.message);}
 }
 async function classroomSetPermission(state,userId,permission,enabled){
@@ -397,7 +397,7 @@ async function classroomRequestPermission(state,requestType){
   }catch(error){classroomSetStatus(state,error.message);}
 }
 async function classroomLoadRequests(state){
-  if(!state.isHost||state.closed||state.requestsBusy)return;
+  if((!state.isTeacher&&!state.isManager)||state.closed||state.requestsBusy)return;
   state.requestsBusy=true;
   try{
     const d=await request("classrooms/"+state.classId+"/requests");
@@ -502,7 +502,7 @@ async function classroomLoadMaterials(state){
   finally{state.materialsBusy=false;}
 }
 async function classroomUploadMaterial(state,file){
-  if(!state.isHost||!file)return;
+  if((!state.isTeacher&&!state.isManager)||!file)return;
   if(file.size>1024*1024){classroomSetStatus(state,"حجم فایل باید کمتر از ۱ مگابایت باشد.");return;}
   if(!["image/png","image/jpeg","image/webp","application/pdf"].includes(file.type)){classroomSetStatus(state,"فقط تصویر PNG/JPG/WEBP یا PDF قابل بارگذاری است.");return;}
   const reader=new FileReader();
@@ -574,7 +574,7 @@ async function classroomEnter(area,classId,className,action){
   try{
     if(action==="start")await request("classrooms/"+classId+"/start","POST",{});
     const joined=await request("classrooms/"+classId+"/join","POST",{});
-    const state={classId:Number(classId),className,isHost:!!joined.isHost,hostId:Number(joined.hostId),canSpeak:!!joined.canSpeak,
+    const state={classId:Number(classId),className,isHost:!!joined.isHost,isTeacher:!!joined.isTeacher,isManager:!!joined.isManager,hostId:Number(joined.hostId),canSpeak:!!joined.canSpeak,
       roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
       channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,videoTimer:null,chatCursor:0,chatBusy:false};
     activeClassroom=state;
@@ -582,13 +582,13 @@ async function classroomEnter(area,classId,className,action){
       '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-audio-unlock>فعال‌سازی صدای کلاس</button><button type="button" data-hand '+(state.isHost||state.canSpeak?'hidden':'')+'>درخواست صحبت</button></div>'+
       '<div class="pv-classroom-request-tools"><b>درخواست از دبیر</b><button type="button" data-request-permission="help">کمک می‌خواهم</button><button type="button" data-request-permission="microphone">اجازه میکروفون</button><button type="button" data-request-permission="camera">اجازه دوربین</button><button type="button" data-request-permission="board">اجازه نوشتن روی تخته</button><button type="button" data-request-permission="materials">دسترسی به فایل درس</button></div>'+
       '<section class="pv-classroom-board"><header><b>تخته وایت‌برد کلاس</b><span>نوشتن و ترسیم هم‌زمان</span></header><div class="pv-classroom-board-tools"><button type="button" id="pvBoardDraw">قلم</button><button type="button" id="pvBoardText">نوشتن متن</button><button type="button" id="pvBoardClear">پاک‌کردن تخته</button></div><canvas id="pvClassroomBoard" aria-label="تخته وایت‌برد کلاس"></canvas></section>'+
-      '<section class="pv-classroom-materials"><header><b>فایل‌ها و محتوای درس</b><span>PDF و تصویر</span></header>'+(state.isHost?'<label class="pv-classroom-upload">بارگذاری فایل درس یا تصویر<input type="file" id="pvClassroomUpload" accept="application/pdf,image/png,image/jpeg,image/webp"></label>':'')+'<div id="pvClassroomMaterialsList"></div><div id="pvClassroomMaterialViewer"></div></section>'+
+      '<section class="pv-classroom-materials"><header><b>فایل‌ها و محتوای درس</b><span>PDF و تصویر</span></header>'+((state.isTeacher||state.isManager)?'<label class="pv-classroom-upload">بارگذاری فایل درس یا تصویر<input type="file" id="pvClassroomUpload" accept="application/pdf,image/png,image/jpeg,image/webp"></label>':'')+'<div id="pvClassroomMaterialsList"></div><div id="pvClassroomMaterialViewer"></div></section>'+
       '<div class="pv-classroom-status" id="pvClassroomStatus">در حال برقراری ارتباط مستقیم…</div></main>'+
       '<aside class="pv-classroom-side"><section class="pv-classroom-panel pv-classroom-people-panel"><header><b>شرکت‌کنندگان</b><span id="pvClassroomCount">۰ / ۳۰</span></header><div id="pvClassroomPeople"></div><div id="pvClassroomRequests"></div></section><section class="pv-classroom-panel pv-classroom-chat-panel"><header><b>گفت‌وگوی کلاس</b><span>پیام‌های همین جلسه</span></header><div class="pv-classroom-chat-log" id="pvClassroomChatLog"></div><div class="pv-classroom-chat-compose"><input id="pvClassroomChatInput" maxlength="500" placeholder="پیام خود را بنویس…"><button type="button" id="pvClassroomChatSend">ارسال</button></div></section></aside></div>'
     state.videoGrid=studio.querySelector("#pvClassroomVideoGrid");state.statusNode=studio.querySelector("#pvClassroomStatus");
     state.peopleNode=studio.querySelector("#pvClassroomPeople");state.countNode=studio.querySelector("#pvClassroomCount");
     state.controlsNode=studio.querySelector("#pvClassroomControls");state.chatNode=studio.querySelector("#pvClassroomChatLog");
-    state.chatInput=studio.querySelector("#pvClassroomChatInput");state.studio=studio;state.requestsNode=studio.querySelector("#pvClassroomRequests");state.boardCanvas=studio.querySelector("#pvClassroomBoard");state.boardDrawButton=studio.querySelector("#pvBoardDraw");state.boardTextButton=studio.querySelector("#pvBoardText");state.boardClearButton=studio.querySelector("#pvBoardClear");state.materialsList=studio.querySelector("#pvClassroomMaterialsList");state.materialViewer=studio.querySelector("#pvClassroomMaterialViewer");
+    state.chatInput=studio.querySelector("#pvClassroomChatInput");if(state.isTeacher||state.isManager)studio.querySelector(".pv-classroom-request-tools")?.remove();state.studio=studio;state.requestsNode=studio.querySelector("#pvClassroomRequests");state.boardCanvas=studio.querySelector("#pvClassroomBoard");state.boardDrawButton=studio.querySelector("#pvBoardDraw");state.boardTextButton=studio.querySelector("#pvBoardText");state.boardClearButton=studio.querySelector("#pvBoardClear");state.materialsList=studio.querySelector("#pvClassroomMaterialsList");state.materialViewer=studio.querySelector("#pvClassroomMaterialViewer");
     classroomSetStatus(state,"در حال درخواست دسترسی رسانه از مرورگر…");
     state.localStream=await classroomAcquireMedia();
     classroomSetTile(state,portalUser.id,state.isHost?"دبیر · شما":"شما",state.localStream,true);
