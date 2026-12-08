@@ -1256,7 +1256,7 @@ async function handleApi(request, env) {
         if(!sender)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
         let b;try{b=await request.json()}catch{return json({success:false,message:"پیام اتصال معتبر نیست."},400)}
         const toUserId=Number(b.toUserId),type=String(b.type||"");
-        if(!Number.isSafeInteger(toUserId)||toUserId===Number(me.id)||!["offer","answer","candidate","hand"].includes(type))return json({success:false,message:"پیام اتصال نامعتبر است."},400);
+        if(!Number.isSafeInteger(toUserId)||toUserId===Number(me.id)||!["offer","answer","candidate","hand","ice-restart-request"].includes(type))return json({success:false,message:"پیام اتصال نامعتبر است."},400);
         if(Number(me.id)!==Number(room.hostId)&&toUserId!==Number(room.hostId))return json({success:false,message:"ارتباط مستقیم فقط بین دبیر و شرکت‌کننده مجاز است."},403);
         const target=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,toUserId).first();
         if(!target)return json({success:false,message:"گیرنده در کلاس فعال نیست."},404);
