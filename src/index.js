@@ -1150,7 +1150,7 @@ async function handleApi(request, env) {
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
         const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
-        const rows=await env.DB.prepare("SELECT user_id AS userId,permission,enabled FROM classroom_participant_permissions WHERE room_id=? AND (user_id=? OR ?=1 OR ?=2)").bind(room.id,me.id,(access.manager||Number(room.hostId)===Number(me.id))?1:0,(access.manager||Number(room.hostId)===Number(me.id))?2:0).all();
+        const rows=await env.DB.prepare("SELECT user_id AS userId,permission,enabled FROM classroom_participant_permissions WHERE room_id=? AND (user_id=? OR ?=1 OR ?=2)").bind(room.id,me.id,access.canHost?1:0,access.canHost?2:0).all();
         return json({success:true,permissions:rows.results||[]});
       }
       if(action==="permissions"&&method==="POST"){
