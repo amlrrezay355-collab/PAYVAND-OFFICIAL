@@ -1337,16 +1337,30 @@ async function handleApi(request, env) {
     }
     const classTeacher=path.match(/^\/api\/platform\/classes\/(\d+)\/teacher$/);
     if(classTeacher&&method==="PUT"){
-      if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دبیر کلاس را تعیین کند."},403);
+      if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دبیران کلاس را تعیین کند."},403);
       let body;try{body=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
-      const cid=Number(classTeacher[1]),uid=Number(body.userId);
-      const teacher=await env.DB.prepare("SELECT id,role FROM users WHERE id=? AND is_active=1").bind(uid).first();
+      const cid=Number(classTeacher[1]),ids=Array.isArray(body.userIds)?[...new Set(body.userIds.map(Number))]:[Number(body.userId)];
       const cls=await env.DB.prepare("SELECT id FROM school_classes WHERE id=?").bind(cid).first();
-      if(!cls||!teacher||teacher.role!=="teacher")return json({success:false,message:"کلاس یا حساب معلم معتبر نیست."},404);
-      await env.DB.prepare("UPDATE school_classes SET teacher_id=? WHERE id=?").bind(uid,cid).run();
-      await env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role) VALUES(?,?,'teacher')").bind(cid,uid).run();
-      await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid).run();
-      return json({success:true,message:"دبیر کلاس تعیین شد."});
+      if(!cls||ids.length>30||ids.some(x=>!Number.isSafeInteger(x)||x<1))return json({success:false,message:"کلاس یا فهرست دبیران معتبر نیست."},400);
+      const teachers=ids.length?await env.DB.prepare("SELECT id FROM users WHERE id IN ("+ids.map(()=>"?").join(",")+") AND role='teacher' AND is_active=1").bind(...ids).all():{results:[]};
+      if((teachers.results||[]).length!==ids.length)return json({success:false,message:"یکی از حساب‌های انتخاب‌شده دبیر فعال نیست."},400);
+      const old=await env.DB.prepare("SELECT teacher_id AS id FROM class_teachers WHERE class_id=?").bind(cid).all();
+      const statements=[env.DB.prepare("DELETE FROM class_teachers WHERE class_id=?").bind(cid)];
+      for(const uid of ids){
+        statements.push(env.DB.prepare("INSERT INTO class_teachers(class_id,teacher_id,assigned_by) VALUES(?,?,?)").bind(cid,uid,me.id));
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role) VALUES(?,?,'teacher')").bind(cid,uid));
+        statements.push(env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(uid,cid));
+      }
+      if(ids.length)statements.push(env.DB.prepare("UPDATE school_classes SET teacher_id=? WHERE id=?").bind(ids[0],cid));
+      else {const fallback=await env.DB.prepare("SELECT id FROM users WHERE role IN ('creator','owner','admin','school_admin') AND is_active=1 ORDER BY id LIMIT 1").first();if(fallback)statements.push(env.DB.prepare("UPDATE school_classes SET teacher_id=? WHERE id=?").bind(fallback.id,cid));}
+      for(const oldTeacher of (old.results||[])){
+        if(!ids.includes(Number(oldTeacher.id))){
+          statements.push(env.DB.prepare("DELETE FROM platform_class_members WHERE class_id=? AND user_id=? AND member_role='teacher'").bind(cid,oldTeacher.id));
+          statements.push(env.DB.prepare("DELETE FROM school_group_members WHERE group_id IN (SELECT id FROM school_groups WHERE class_id=?) AND user_id=?").bind(cid,oldTeacher.id));
+        }
+      }
+      await env.DB.batch(statements);
+      return json({success:true,teacherIds:ids,message:ids.length+" دبیر برای کلاس ثبت شدند."});
     }
     if(cm&&method==="POST"){
       if(!isPlatformManager(me))return json({success:false,message:"فقط مدیر یا سازنده می‌تواند دانش‌آموزان را به کلاس اختصاص دهد."},403);
