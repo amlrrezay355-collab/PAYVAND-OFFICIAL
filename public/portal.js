@@ -211,7 +211,7 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   }
   const pc=new RTCPeerConnection({iceServers,iceCandidatePoolSize:10,bundlePolicy:"max-bundle"});
   state.peers.set(remoteId,pc);state.peerNames.set(remoteId,remoteName||"شرکت‌کننده");state.pendingCandidates.set(remoteId,[]);
-  if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=350000;p.encodings[0].maxFramerate=15;sender.setParameters(p).catch(()=>{});}}catch(error){classroomSetStatus(state,"افزودن رسانه "+track.kind+" ناموفق بود: "+error.message);}});
+  if(state.localStream)state.localStream.getTracks().forEach(track=>{try{pc.addTrack(track,state.localStream);}catch(error){classroomSetStatus(state,"افزودن رسانه "+track.kind+" ناموفق بود: "+error.message);}});classroomTuneVideoSender(state,pc);
   if(!state.localStream?.getVideoTracks().length){try{pc.addTransceiver("video",{direction:"recvonly"});}catch{}}
   pc.remoteStream=new MediaStream();
   pc.ontrack=event=>{
@@ -289,13 +289,38 @@ async function classroomProcessSignals(state){
   }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
   finally{state.signalsBusy=false;}
 }
+function classroomVideoBudget(state){
+  const count=Math.max(1,Number(state.participants?.length||1));
+  if(state.isHost){
+    if(count<=4)return {bitrate:750000,fps:24};
+    if(count<=10)return {bitrate:500000,fps:20};
+    return {bitrate:320000,fps:15};
+  }
+  return {bitrate:700000,fps:20};
+}
+function classroomTuneVideoSender(state,pc){
+  const sender=pc?.getSenders?.().find(item=>item.track?.kind==="video");
+  if(!sender?.getParameters||!sender?.setParameters)return;
+  try{
+    const budget=classroomVideoBudget(state),params=sender.getParameters();
+    if(!params.encodings?.length)params.encodings=[{}];
+    const encoding=params.encodings[0];
+    const changed=encoding.maxBitrate!==budget.bitrate||encoding.maxFramerate!==budget.fps||params.degradationPreference!=="balanced";
+    if(!changed)return;
+    encoding.maxBitrate=budget.bitrate;
+    encoding.maxFramerate=budget.fps;
+    params.degradationPreference="balanced";
+    sender.setParameters(params).catch(()=>{});
+  }catch{}
+}
 async function classroomAcquireMedia(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return new MediaStream();
   let stream=null;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{width:{ideal:320},height:{ideal:180},frameRate:{ideal:12,max:15}}});}
+  const video={width:{ideal:640,max:1280},height:{ideal:360,max:720},frameRate:{ideal:20,max:24},facingMode:"user"};
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video});}
   catch{
     try{stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});}
-    catch{try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}catch{return new MediaStream();}}
+    catch{try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video});}catch{return new MediaStream();}}
   }
   stream.getTracks().forEach(track=>track.enabled=false);
   return stream;
@@ -344,6 +369,7 @@ async function classroomSyncParticipants(state){
     state.participants=d.participants||[];
     if(state.isHost){
       for(const p of state.participants)if(!p.isHost&&!state.peers.has(Number(p.userId)))await classroomCreatePeer(state,p.userId,p.displayName,true);
+      for(const pc of state.peers.values())classroomTuneVideoSender(state,pc);
     }else{
       const host=state.participants.find(p=>p.isHost);
       if(!host)throw new Error("دبیر از کلاس خارج شده است.");
@@ -524,16 +550,23 @@ async function classroomCheckVideo(state){
   for(const [peerId,pc] of state.peers){
     try{
       const stats=await pc.getStats();
-      let inbound=null,outbound=null;
+      let inbound=null,outbound=null,pair=null;
       stats.forEach(report=>{
         if(report.type==="inbound-rtp"&&report.kind==="video"&&!report.isRemote)inbound=report;
         if(report.type==="outbound-rtp"&&report.kind==="video"&&!report.isRemote)outbound=report;
+        if(report.type==="candidate-pair"&&report.state==="succeeded"&&(report.selected||report.nominated))pair=report;
       });
+      if(state.isHost)classroomTuneVideoSender(state,pc);
       if(inbound){
         const frames=Number(inbound.framesDecoded||inbound.framesReceived||0);
-        if(frames===0)classroomSetStatus(state,"ویدئو با شرکت‌کننده "+(state.peerNames.get(peerId)||"مقابل")+" مذاکره شده، اما هنوز فریمی دریافت نشده است.");
+        if(frames===0){classroomSetStatus(state,"تصویر "+(state.peerNames.get(peerId)||"شرکت‌کننده")+" وصل شده اما هنوز فریم دریافت نشده؛ دوربین و اتصال اینترنت دستگاه مقابل بررسی شود.");continue;}
+        const received=Number(inbound.packetsReceived||0),lost=Number(inbound.packetsLost||0),loss=received+lost?lost/(received+lost):0;
+        const fps=Number(inbound.framesPerSecond||0),jitter=Number(inbound.jitter||0),rtt=Number(pair?.currentRoundTripTime||0)*1000;
+        if(loss>0.08||fps>0&&fps<8||jitter>0.08){
+          classroomSetStatus(state,"کیفیت ارتباط با "+(state.peerNames.get(peerId)||"شرکت‌کننده")+" ضعیف است · افت بسته "+Math.round(loss*100)+"٪ · "+(fps?Math.round(fps)+" فریم/ثانیه":"")+" · تأخیر "+Math.round(rtt)+"ms");
+        }
       }else if(outbound&&Number(outbound.framesEncoded||0)===0){
-        classroomSetStatus(state,"دوربین محلی به اتصال افزوده شده اما هنوز فریم خروجی تولید نکرده است.");
+        classroomSetStatus(state,"دوربین محلی به اتصال افزوده شده اما هنوز فریم خروجی تولید نمی‌کند؛ مجوز دوربین و تنظیمات دستگاه را بررسی کن.");
       }
     }catch{}
   }
