@@ -206,7 +206,7 @@ body:not(.light-mode) .pv-messenger-tabs{border-color:#30465f}body:not(.light-mo
 .pv-code-toggle{border:1px solid #d5e4f5;background:#f2f7fd;color:#3478bd;cursor:pointer;padding:7px 12px}
 @media(max-width:760px){.pv-messenger-tabs{padding:7px;gap:5px}.pv-messenger-tabs button{padding:8px 10px}.pv-unified-item{padding:10px 8px}.pv-unified-avatar{width:39px;height:39px}}
 </style>
-  <link rel="stylesheet" href="/portal.css?v=15">
+  <link rel="stylesheet" href="/portal.css?v=16">
 <style>
 /* Unified messenger refresh */
 .messenger{grid-template-columns:390px minmax(0,1fr);gap:14px;margin-top:18px;height:calc(100vh - 92px)}
@@ -956,6 +956,6 @@ $("newContactForm").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{if(e.target.closest("#mobileChatBack"))document.querySelector(".messenger")?.classList.remove("mobile-chat-open")});
 restoreSession();
 </script>
-  <script src="/portal.js?v=56"></script>
+  <script src="/portal.js?v=57"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
