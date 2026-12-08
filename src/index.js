@@ -1379,7 +1379,7 @@ async function handleApi(request, env) {
       const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM platform_notifications WHERE user_id=? AND read_at IS NULL").bind(me.id).first();
       return json({success:true,notifications:rows.results||[],unread:Number(unread?.n||0)});
     }
-    const notificationRead=path.match(/^\\/api\\/platform\\/notifications\\/(\\d+)\\/read$/);
+    const notificationRead=path.match(/^\/api\/platform\/notifications\/(\d+)\/read$/);
     if(notificationRead&&method==="POST"){
       await env.DB.prepare("UPDATE platform_notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?").bind(Number(notificationRead[1]),me.id).run();
       return json({success:true});
