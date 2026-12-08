@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $p=id=>document.getElementById(id);
-let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,quizDraft=[],lastQuizFocusEvent=0,homeSlideTimer=null,homeProgressTimer=null,activeJitsi=null,jitsiLoader=null,recordingActive=false;
+let portalUser=null,portalPage="home",portalClasses=[],activeGroupId=null,activeQuizId=null,quizDraft=[],lastQuizFocusEvent=0,homeSlideTimer=null,homeProgressTimer=null,activeClassroom=null,recordingActive=false;
 function reportQuizFocus(eventType){const form=$p("quizAttemptForm");if(!form||!activeQuizId||Date.now()-lastQuizFocusEvent<1800)return;lastQuizFocusEvent=Date.now();request("quizzes/"+activeQuizId+"/events","POST",{event:eventType}).catch(()=>{});}
 const labels={student:"دانش‌آموز",teacher:"معلم",admin:"مدیر",school_admin:"مدیر مدرسه",creator:"سازنده",owner:"سازنده",vip:"ویژه",representative:"نماینده"};
 const nav=[
@@ -142,56 +142,258 @@ async function mountMessengerHub(){
  const search=$p("userSearch");
  if(search&&!search.dataset.pvFilter){search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();list.querySelectorAll(".pv-unified-item").forEach(x=>x.style.display=!q||x.dataset.search.includes(q)?"flex":"none")});search.dataset.pvFilter="1"}
 }
-async function go(key){const role=String(portalUser?.role||"student").toLowerCase();if(key==="attendance"&&!teacher()){alert("این بخش فقط برای معلم، مدیر و سازنده است.");return;}if(key==="creator"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key==="admin"&&!manager()){alert("به این بخش دسترسی نداری.");return;}if(key==="support"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();await mountMessengerHub();return}
+async function go(key){if(key!=="virtualClass"&&activeClassroom)classroomClose(true).catch(()=>{});const role=String(portalUser?.role||"student").toLowerCase();if(key==="attendance"&&!teacher()){alert("این بخش فقط برای معلم، مدیر و سازنده است.");return;}if(key==="creator"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key==="admin"&&!manager()){alert("به این بخش دسترسی نداری.");return;}if(key==="support"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();await mountMessengerHub();return}
  $p("portalMessages").style.display="none";await render(key);}
 function page(title,desc,content){const w=$p("portalWorkspace");if($p("portalMessages"))$p("portalMessages").style.display="none";let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";const role=String(portalUser?.role||"student").toLowerCase(),roleIcons={student:"book",representative:"task",teacher:"class",admin:"settings",school_admin:"settings",creator:"spark",owner:"spark",vip:"quiz"},roleNames={student:"فضای دانش‌آموز",representative:"فضای نماینده",teacher:"فضای معلم",admin:"فضای مدیر",school_admin:"فضای مدیر مدرسه",creator:"فضای سازنده",owner:"فضای سازنده",vip:"فضای ویژه"};el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p><div class="pv-role-mark">'+iconSvg(roleIcons[role]||"user",20)+'<span>'+esc(roleNames[role]||"فضای کاربری")+'</span></div></div></div>'+content;w.append(el);return el;}
 function empty(msg){return '<div class="portal-empty">'+esc(msg)+'</div>'}
 
-function loadJitsiApi(){
- if(window.JitsiMeetExternalAPI)return Promise.resolve(window.JitsiMeetExternalAPI);
- if(jitsiLoader)return jitsiLoader;
- jitsiLoader=new Promise((resolve,reject)=>{
-  const script=document.createElement("script");script.src="https://meet.jit.si/external_api.js";script.async=true;
-  script.onload=()=>window.JitsiMeetExternalAPI?resolve(window.JitsiMeetExternalAPI):reject(new Error("کتابخانه کلاس مجازی بارگذاری نشد."));
-  script.onerror=()=>reject(new Error("ارتباط با سرویس کلاس مجازی برقرار نشد."));
-  document.head.appendChild(script);
- });
- return jitsiLoader;
+async function classroomSendSignal(state,toUserId,type,payload){
+  try{return await request("classrooms/"+state.classId+"/signals","POST",{toUserId,type,payload})}
+  catch(error){classroomSetStatus(state,"اختلال کوتاه در هماهنگی اتصال: "+error.message);return null}
 }
-async function mountVirtualClassroom(area){
- const frame=area.querySelector("#pvMeetFrame"),status=area.querySelector("#pvMeetStatus"),roomTitle=area.querySelector("#pvRoomTitle");
- const setStatus=t=>{if(status)status.textContent=t};
- if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
- const openRoom=async(id,name)=>{
-  if(!frame)return;
-  if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
-  frame.innerHTML='<div class="pv-meet-placeholder"><strong>در حال آماده‌سازی کلاس '+esc(name)+'</strong><span>اتاق اختصاصی این کلاس در حال اتصال است…</span></div>';
-  if(roomTitle)roomTitle.textContent=name;
-  setStatus("در حال اتصال به کلاس "+name+"…");
+function classroomSetStatus(state,message){
+  if(state&&state.statusNode&&state.statusNode.isConnected)state.statusNode.textContent=message;
+}
+function classroomAddChat(state,message,sender,system){
+  const log=state.chatNode;if(!log)return;
+  const item=document.createElement("div");item.className="pv-classroom-chat-item"+(system?" is-system":"");
+  const who=document.createElement("b");who.textContent=system?"پیوند":(sender||"کاربر");
+  const body=document.createElement("p");body.textContent=String(message||"").slice(0,500);
+  item.append(who,body);log.append(item);log.scrollTop=log.scrollHeight;
+}
+function classroomSetTile(state,userId,name,stream,isLocal){
+  const grid=state.videoGrid;if(!grid)return;
+  let tile=grid.querySelector('[data-video-user="'+String(userId)+'"]');
+  if(!tile){
+    tile=document.createElement("article");tile.className="pv-video-tile";tile.dataset.videoUser=String(userId);
+    const video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=!!isLocal;
+    const caption=document.createElement("div");caption.className="pv-video-caption";
+    const label=document.createElement("span");label.className="pv-video-name";
+    const badge=document.createElement("small");badge.className="pv-video-badge";badge.textContent=isLocal?"شما":"شرکت‌کننده";
+    caption.append(label,badge);tile.append(video,caption);grid.append(tile);
+  }
+  tile.querySelector(".pv-video-name").textContent=name||"شرکت‌کننده";
+  const video=tile.querySelector("video");
+  if(stream&&video.srcObject!==stream){video.srcObject=stream;video.play().catch(()=>{});}
+}
+function classroomSetupChannel(state,remoteId,channel){
+  state.channels.set(Number(remoteId),channel);
+  channel.onopen=()=>classroomSetStatus(state,"ارتباط با "+(state.peerNames.get(Number(remoteId))||"کلاس")+" برقرار شد.");
+  channel.onmessage=event=>{
+    let data;try{data=JSON.parse(event.data)}catch{return}
+    if(data.kind==="chat"){
+      classroomAddChat(state,data.message,data.senderName,false);
+      if(state.isHost){
+        const relay=JSON.stringify(data);
+        for(const [id,ch] of state.channels)if(id!==Number(remoteId)&&ch.readyState==="open")try{ch.send(relay)}catch{}
+      }
+    }else if(data.kind==="hand"&&state.isHost){
+      classroomAddChat(state,"درخواست صحبت ارسال کرد.",data.senderName,true);
+    }
+  };
+  channel.onclose=()=>{if(state.channels.get(Number(remoteId))===channel)state.channels.delete(Number(remoteId));};
+}
+async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
+  remoteId=Number(remoteId);
+  if(state.peers.has(remoteId))return state.peers.get(remoteId);
+  const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}],bundlePolicy:"max-bundle"});
+  state.peers.set(remoteId,pc);state.peerNames.set(remoteId,remoteName||"شرکت‌کننده");state.pendingCandidates.set(remoteId,[]);
+  if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
+  pc.ontrack=event=>{
+    const stream=event.streams&&event.streams[0]?event.streams[0]:new MediaStream([event.track]);
+    classroomSetTile(state,remoteId,state.peerNames.get(remoteId),stream,false);
+  };
+  pc.onicecandidate=event=>{if(event.candidate)classroomSendSignal(state,remoteId,"candidate",event.candidate.toJSON?event.candidate.toJSON():event.candidate);};
+  pc.onconnectionstatechange=()=>{
+    if(pc.connectionState==="failed")classroomSetStatus(state,"اتصال مستقیم با یکی از شرکت‌کنندگان برقرار نشد؛ ممکن است شبکه به سرور واسط نیاز داشته باشد.");
+    else if(pc.connectionState==="connected")classroomSetStatus(state,"اتصال زنده برقرار است.");
+  };
+  if(state.isHost){
+    const channel=pc.createDataChannel("payvand-class-chat");classroomSetupChannel(state,remoteId,channel);
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    await classroomSendSignal(state,remoteId,"offer",pc.localDescription);
+  }else{
+    pc.ondatachannel=event=>classroomSetupChannel(state,remoteId,event.channel);
+  }
+  return pc;
+}
+async function classroomFlushCandidates(state,remoteId,pc){
+  const queue=state.pendingCandidates.get(Number(remoteId))||[];
+  while(queue.length){const candidate=queue.shift();try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch{}}
+}
+async function classroomProcessSignals(state){
+  if(state.closed||state.signalsBusy)return;state.signalsBusy=true;
   try{
-   const Jitsi=await loadJitsiApi();
-   if(!frame.isConnected)return;
-   frame.innerHTML="";
-   const roomName="PayvandSchoolClassroom-"+String(id)+"-Official";
-   activeJitsi=new Jitsi("meet.jit.si",{
-    roomName,width:"100%",height:"100%",parentNode:frame,lang:"fa",
-    userInfo:{displayName:String(portalUser?.fullName||portalUser?.username||"کاربر پیوند").slice(0,80)},
-    configOverwrite:{startWithAudioMuted:true,startWithVideoMuted:true,disableDeepLinking:true,enableWelcomePage:false,prejoinConfig:{enabled:true}},
-    interfaceConfigOverwrite:{SHOW_JITSI_WATERMARK:false,SHOW_WATERMARK_FOR_GUESTS:false,SHOW_BRAND_WATERMARK:false,SHOW_POWERED_BY:false,DEFAULT_REMOTE_DISPLAY_NAME:"همکلاسی",TOOLBAR_BUTTONS:["microphone","camera","desktop","fullscreen","chat","raisehand","tileview","hangup"]}
-   });
-   activeJitsi.addListener("videoConferenceJoined",()=>setStatus("به کلاس "+name+" متصل شدی."));
-   activeJitsi.addListener("readyToClose",()=>setStatus("از کلاس خارج شدی."));
-   activeJitsi.addListener("errorOccurred",()=>setStatus("در اتصال کلاس مشکلی پیش آمد؛ دوباره تلاش کن."));
-  }catch(err){frame.innerHTML='<div class="pv-meet-placeholder"><strong>اتصال کلاس برقرار نشد</strong><span>'+esc(err.message)+'</span></div>';setStatus(err.message)}
- };
- area.querySelectorAll("[data-pv-room]").forEach(btn=>btn.addEventListener("click",()=>openRoom(btn.dataset.pvRoom,btn.dataset.pvRoomName||"کلاس")));
- area.querySelector("#pvReloadSchooling")?.addEventListener("click",()=>{
-  if(activeJitsi){try{activeJitsi.dispose()}catch{}activeJitsi=null}
-  frame.innerHTML='<div class="pv-meet-placeholder"><strong>یک کلاس را انتخاب کن</strong><span>اتاق کلاس پس از انتخاب باز می‌شود.</span></div>';
-  if(roomTitle)roomTitle.textContent="هنوز کلاسی انتخاب نشده";
-  setStatus("فهرست کلاس‌ها آماده است؛ برای ورود، کلاس موردنظر را انتخاب کن.");
- });
- setStatus("برای ورود، یکی از کلاس‌های اختصاص‌یافته به خودت را انتخاب کن.");
+    const d=await request("classrooms/"+state.classId+"/signals?after="+state.signalCursor);
+    for(const signal of d.signals||[]){
+      state.signalCursor=Math.max(state.signalCursor,Number(signal.id)||0);
+      const from=Number(signal.fromUserId),name=state.peerNames.get(from)||"شرکت‌کننده";
+      if(signal.type==="hand"){if(state.isHost)classroomAddChat(state,"درخواست صحبت فرستاد.",name,true);continue;}
+      let pc=state.peers.get(from);
+      if(!pc&&state.isHost)pc=await classroomCreatePeer(state,from,name,true);
+      if(!pc)continue;
+      if(signal.type==="offer"&&!state.isHost){
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.payload));
+        await classroomFlushCandidates(state,from,pc);
+        const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+        await classroomSendSignal(state,from,"answer",pc.localDescription);
+      }else if(signal.type==="answer"&&state.isHost){
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.payload));
+        await classroomFlushCandidates(state,from,pc);
+      }else if(signal.type==="candidate"){
+        if(pc.remoteDescription)try{await pc.addIceCandidate(new RTCIceCandidate(signal.payload));}catch{}
+        else state.pendingCandidates.get(from)?.push(signal.payload);
+      }
+    }
+  }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
+  finally{state.signalsBusy=false;}
+}
+async function classroomAcquireMedia(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return new MediaStream();
+  let stream=null;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{width:{ideal:320},height:{ideal:180},frameRate:{ideal:12,max:15}}});}
+  catch{
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});}
+    catch{try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}catch{return new MediaStream();}}
+  }
+  stream.getTracks().forEach(track=>track.enabled=false);
+  return stream;
+}
+function classroomRenderParticipants(state){
+  const list=state.peopleNode;if(!list)return;
+  list.textContent="";
+  (state.participants||[]).forEach(p=>{
+    const row=document.createElement("div");row.className="pv-classroom-person";
+    const avatar=document.createElement("span");avatar.className="pv-classroom-person-avatar";avatar.textContent=(p.displayName||"ک").slice(0,1);
+    const meta=document.createElement("div");meta.className="pv-classroom-person-meta";
+    const name=document.createElement("b");name.textContent=p.displayName||"کاربر";
+    const sub=document.createElement("small");sub.textContent=p.isHost?"دبیر برگزارکننده":(p.canSpeak?"اجازه صحبت دارد":"شنونده");
+    meta.append(name,sub);row.append(avatar,meta);
+    if(state.isHost&&!p.isHost){
+      const permit=document.createElement("button");permit.type="button";permit.className="pv-classroom-permission";
+      permit.textContent=p.canSpeak?"لغو اجازه":"اجازه صحبت";
+      permit.addEventListener("click",async()=>{
+        permit.disabled=true;
+        try{await request("classrooms/"+state.classId+"/participants/"+p.userId+"/permission","POST",{canSpeak:!p.canSpeak});await classroomSyncParticipants(state);}
+        catch(error){classroomSetStatus(state,error.message)}finally{permit.disabled=false;}
+      });
+      row.append(permit);
+    }
+    list.append(row);
+  });
+  const countNode=state.countNode;if(countNode)countNode.textContent=(state.participants||[]).length+" / ۳۰";
+  const own=(state.participants||[]).find(p=>Number(p.userId)===Number(portalUser.id));
+  if(own&&!state.isHost&&state.canSpeak!==!!own.canSpeak){
+    state.canSpeak=!!own.canSpeak;
+    if(!state.canSpeak&&state.localStream)state.localStream.getTracks().forEach(t=>t.enabled=false);
+    classroomRefreshControls(state);
+  }
+}
+async function classroomSyncParticipants(state){
+  if(state.closed||state.peopleBusy)return;state.peopleBusy=true;
+  try{
+    const d=await request("classrooms/"+state.classId+"/participants");
+    state.participants=d.participants||[];
+    if(state.isHost){
+      for(const p of state.participants)if(!p.isHost&&!state.peers.has(Number(p.userId)))await classroomCreatePeer(state,p.userId,p.displayName,true);
+    }else{
+      const host=state.participants.find(p=>p.isHost);
+      if(!host)throw new Error("دبیر از کلاس خارج شده است.");
+      state.peerNames.set(Number(host.userId),host.displayName||"دبیر");
+    }
+    classroomRenderParticipants(state);
+  }catch(error){classroomSetStatus(state,error.message);}
+  finally{state.peopleBusy=false;}
+}
+function classroomRefreshControls(state){
+  if(!state.controlsNode)return;
+  const allowed=state.isHost||state.canSpeak;
+  state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>{
+    btn.disabled=!allowed;
+    const kind=btn.dataset.media,track=state.localStream?.getTracks().find(t=>t.kind===kind);
+    btn.classList.toggle("is-on",!!track?.enabled);
+    btn.textContent=(kind==="audio"?"میکروفون ":"دوربین ")+(track?.enabled?"روشن":"خاموش");
+  });
+  const hand=state.controlsNode.querySelector("[data-hand]");
+  if(hand)hand.hidden=state.isHost||state.canSpeak;
+}
+async function classroomToggleMedia(state,kind){
+  if(!state.isHost&&!state.canSpeak){classroomSetStatus(state,"برای فعال‌کردن میکروفون یا دوربین باید دبیر اجازه بدهد.");return;}
+  const track=state.localStream?.getTracks().find(t=>t.kind===kind);
+  if(!track){classroomSetStatus(state,"دسترسی "+(kind==="audio"?"میکروفون":"دوربین")+" در این دستگاه فراهم نیست.");return;}
+  track.enabled=!track.enabled;classroomRefreshControls(state);
+}
+function classroomBroadcast(state,data,exceptId){
+  const message=JSON.stringify(data);
+  for(const [id,ch] of state.channels)if(id!==Number(exceptId)&&ch.readyState==="open")try{ch.send(message)}catch{}
+}
+function classroomSendChat(state){
+  const input=state.chatInput;if(!input)return;
+  const message=input.value.trim();if(!message)return;
+  const data={kind:"chat",message:message.slice(0,500),senderName:portalUser?.fullName||portalUser?.username||"کاربر"};
+  if(state.isHost){classroomAddChat(state,data.message,data.senderName,false);classroomBroadcast(state,data);}
+  else{
+    const channel=state.channels.get(Number(state.hostId));
+    if(!channel||channel.readyState!=="open"){classroomSetStatus(state,"هنوز ارتباط گفت‌وگوی کلاس آماده نیست.");return;}
+    try{channel.send(JSON.stringify(data));classroomAddChat(state,data.message,data.senderName,false);}catch{classroomSetStatus(state,"ارسال پیام انجام نشد.");return;}
+  }
+  input.value="";
+}
+async function classroomClose(sendServer){
+  const state=activeClassroom;if(!state)return;
+  activeClassroom=null;state.closed=true;
+  clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);
+  for(const pc of state.peers.values())try{pc.close()}catch{}
+  state.localStream?.getTracks().forEach(track=>track.stop());
+  if(sendServer)try{await request("classrooms/"+state.classId+"/"+(state.isHost?"end":"leave"),"POST",{});}catch{}
+}
+async function classroomEnter(area,classId,className,action){
+  if(activeClassroom)await classroomClose(true);
+  const studio=area.querySelector("#pvClassroomStudio");
+  if(!studio)return;
+  studio.innerHTML='<div class="pv-classroom-loading"><span class="pv-classroom-spinner"></span><b>در حال آماده‌سازی کلاس '+esc(className)+'</b><small>اتاق اختصاصی پیوند در حال بازشدن است…</small></div>';
+  try{
+    if(action==="start")await request("classrooms/"+classId+"/start","POST",{});
+    const joined=await request("classrooms/"+classId+"/join","POST",{});
+    const state={classId:Number(classId),className,isHost:!!joined.isHost,hostId:Number(joined.hostId),canSpeak:!!joined.canSpeak,
+      roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),
+      channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null};
+    activeClassroom=state;
+    studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div>'+
+      '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-hand '+(state.isHost||state.canSpeak?'hidden':'')+'>درخواست صحبت</button></div><div class="pv-classroom-status" id="pvClassroomStatus">در حال برقراری ارتباط مستقیم…</div></main>'+
+      '<aside class="pv-classroom-side"><section class="pv-classroom-panel"><header><b>شرکت‌کنندگان</b><span id="pvClassroomCount">۰ / ۳۰</span></header><div id="pvClassroomPeople"></div></section><section class="pv-classroom-panel pv-classroom-chat-panel"><header><b>گفت‌وگوی کلاس</b><span>پیام‌های همین جلسه</span></header><div class="pv-classroom-chat-log" id="pvClassroomChatLog"></div><div class="pv-classroom-chat-compose"><input id="pvClassroomChatInput" maxlength="500" placeholder="پیام خود را بنویس…"><button type="button" id="pvClassroomChatSend">ارسال</button></div></section></aside></div>';
+    state.videoGrid=studio.querySelector("#pvClassroomVideoGrid");state.statusNode=studio.querySelector("#pvClassroomStatus");
+    state.peopleNode=studio.querySelector("#pvClassroomPeople");state.countNode=studio.querySelector("#pvClassroomCount");
+    state.controlsNode=studio.querySelector("#pvClassroomControls");state.chatNode=studio.querySelector("#pvClassroomChatLog");
+    state.chatInput=studio.querySelector("#pvClassroomChatInput");
+    classroomSetStatus(state,"در حال درخواست دسترسی رسانه از مرورگر…");
+    state.localStream=await classroomAcquireMedia();
+    classroomSetTile(state,portalUser.id,state.isHost?"دبیر · شما":"شما",state.localStream,true);
+    state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleMedia(state,btn.dataset.media)));
+    state.controlsNode.querySelector("[data-hand]")?.addEventListener("click",()=>classroomSendSignal(state,state.hostId,"hand",{name:portalUser?.fullName||"دانش‌آموز"}));
+    studio.querySelector("#pvClassroomChatSend").addEventListener("click",()=>classroomSendChat(state));
+    state.chatInput.addEventListener("keydown",event=>{if(event.key==="Enter")classroomSendChat(state)});
+    studio.querySelector("#pvClassroomExit").addEventListener("click",async()=>{
+      const host=state.isHost;await classroomClose(true);if(host)await go("virtualClass");else await go("virtualClass");
+    });
+    if(!state.isHost)await classroomCreatePeer(state,state.hostId,"دبیر",false);
+    await classroomSyncParticipants(state);
+    classroomRefreshControls(state);
+    classroomSetStatus(state,state.localStream.getTracks().length?"برای فعال‌کردن رسانه از کنترل‌های پایین استفاده کن.":"وارد کلاس شدی؛ این دستگاه فعلاً رسانهٔ قابل‌دسترسی ندارد.");
+    state.signalTimer=setInterval(()=>classroomProcessSignals(state),1100);
+    state.peopleTimer=setInterval(()=>classroomSyncParticipants(state),3000);
+    state.heartbeatTimer=setInterval(()=>request("classrooms/"+state.classId+"/heartbeat","POST",{}).catch(()=>{}),10000);
+    classroomProcessSignals(state);
+  }catch(error){
+    if(activeClassroom)await classroomClose(false);
+    studio.innerHTML='<div class="pv-classroom-error"><b>ورود به کلاس انجام نشد</b><p>'+esc(error.message)+'</p><button type="button" class="btn secondary" id="pvClassroomRetry">بازگشت به فهرست کلاس‌ها</button></div>';
+    studio.querySelector("#pvClassroomRetry")?.addEventListener("click",()=>go("virtualClass"));
+  }
+}
+function mountVirtualClassroom(area){
+  area.querySelectorAll("[data-pv-room-action]").forEach(button=>{
+    button.addEventListener("click",()=>classroomEnter(area,button.dataset.classId,button.dataset.className,button.dataset.pvRoomAction));
+  });
 }
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
@@ -297,11 +499,18 @@ async function render(key){
    if(teacher())content+='<div class="portal-form"><h3 class="wide">ساخت آزمون جدید</h3>'+field("عنوان آزمون","quizTitle","مثلاً آزمون فصل اول")+textArea("توضیحات","quizDescription")+'<label>کلاس مقصد<select id="quizClass" required>'+selectableClasses.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+field("آخرین مهلت ثبت پاسخ","quizDueAt","","datetime-local")+'<div class="wide"><h4>افزودن سؤال</h4></div><label>نوع سؤال<select id="quizQuestionType"><option value="mcq">تستی</option><option value="essay">تشریحی</option></select></label>'+field("متن سؤال","quizQuestion","صورت سؤال")+ '<label id="quizOptionsWrap">گزینه‌ها (هر گزینه در یک خط)<textarea id="quizOptions" placeholder="گزینه اول&#10;گزینه دوم&#10;گزینه سوم"></textarea></label>'+field("شماره گزینه صحیح","quizCorrect","۱","number")+'<div class="wide portal-actions">'+button("افزودن سؤال به آزمون","addQuizQuestionBtn","secondary")+'<span id="quizDraftCount" class="portal-chip">۰ سؤال آماده</span></div><div class="wide" id="quizDraftList"></div><div class="wide">'+button("انتشار آزمون برای کلاس","createQuizBtn")+'</div></div>';
    const items=d.quizzes||[];content+='<div class="portal-list">'+(items.length?items.map(q=>'<article class="portal-card"><h3>'+esc(q.title)+'</h3><p>'+esc(q.description)+'</p><span class="portal-chip">'+esc(q.questionCount)+' سؤال</span>'+(q.dueAt?'<span class="portal-chip">پایان: '+esc(new Date(q.dueAt).toLocaleString("fa-IR"))+'</span>':"")+(q.canReview?'<button class="btn secondary" data-quiz-results="'+q.id+'">مشاهده پاسخ‌های دانش‌آموزان</button>':(q.submitted?'<span class="portal-chip">پاسخ ثبت شده</span>':(q.dueAt&&Date.parse(q.dueAt)<=Date.now()?'<span class="portal-chip">مهلت تمام شده</span>':'<button class="btn secondary" data-quiz="'+q.id+'">ورود به آزمون</button>')))+'</article>').join(""):empty("هنوز آزمونی منتشر نشده است."))+'</div>';
   }else if(key==="virtualClass"){
-   const d=await request("classes");const all=d.classes||[],role=String(portalUser?.role||"student").toLowerCase();
+   const pair=await Promise.all([request("classes"),request("classrooms")]);
+   const all=pair[0].classes||[],rooms=pair[1].rooms||[],roomMap=new Map(rooms.map(r=>[String(r.classId),r]));
+   const role=String(portalUser?.role||"student").toLowerCase();
    const visible=manager()?all:(role==="teacher"?all.filter(c=>Number(c.teacherId)===Number(portalUser.id)||c.isTeacher):all.filter(c=>c.isMember));
-   title="کلاس مجازی";desc="اتاق‌های آمادهٔ کلاس‌های ثبت‌شده";
-   const cards=visible.map(c=>'<button type="button" class="portal-card pv-classroom-class" data-pv-room="'+esc(c.id)+'" data-pv-room-name="'+esc(c.name)+'"><span class="pv-classroom-card-icon">'+iconSvg("video",25)+'</span><span><b>'+esc(c.name)+'</b><small>دبیر: '+esc(c.teacherName||"تعیین نشده")+'</small></span><em>ورود به کلاس ←</em></button>').join("");
-   content='<section class="pv-classroom"><div class="pv-classroom-hero"><div class="pv-live-mark"><span></span> کلاس آنلاین پیوند</div><div class="pv-classroom-heading"><div><h2>'+(role==="teacher"?"کلاس‌های من":"کلاس‌های مجاز من")+'</h2><p>'+(role==="teacher"?"کلاس موردنظر را انتخاب کن؛ اتاق آن از قبل آماده است.":"فقط کلاس‌هایی که عضو آن‌ها هستی نمایش داده می‌شوند.")+'</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-classroom-class-list">'+(cards||'<div class="portal-empty">'+(role==="teacher"?"هنوز کلاسی به حساب تو اختصاص داده نشده است. از سازنده یا مدیر بخواه دبیر کلاس را تعیین کند.":"هنوز در کلاسی ثبت نشده‌ای.")+'</div>')+'</div><div class="pv-classroom-room-head"><div><small>فضای کلاس</small><h3 id="pvRoomTitle">هنوز کلاسی انتخاب نشده</h3></div><button type="button" class="btn secondary" id="pvReloadSchooling">بازنشانی اتاق</button></div><div class="pv-classroom-stage" id="pvMeetFrame" style="height:680px;min-height:520px;padding:0;overflow:hidden;position:relative;background:#fff"><div class="pv-meet-placeholder"><strong>یک کلاس را انتخاب کن</strong><span>پس از انتخاب، اتاق مجازی همان کلاس باز می‌شود.</span></div></div><div class="pv-meet-status" id="pvMeetStatus">برای ورود، یکی از کلاس‌های اختصاص‌یافته به خودت را انتخاب کن.</div><p class="pv-classroom-note">اتاق هر کلاس ثابت است. دوربین و میکروفون در آغاز خاموش هستند و فقط با اجازهٔ مرورگر فعال می‌شوند. سرویس جلسه، مستقل از حساب پیوند است؛ بنابراین لینک اتاق به‌تنهایی جایگزین کنترل عضویت مدرسه نیست.</p></section>';
+   title="کلاس مجازی";desc="کلاس زنده، گفت‌وگوی درون‌کلاسی و مدیریت شرکت‌کنندگان";
+   const cards=visible.map(c=>{
+    const live=roomMap.get(String(c.id)),canHost=manager()||(role==="teacher"&&Number(c.teacherId)===Number(portalUser.id));
+    const action=live?"join":(canHost?"start":"");
+    const buttonText=live?"ورود به کلاس":(canHost?"شروع کلاس":"در انتظار دبیر");
+    return '<article class="pv-classroom-class-card '+(live?"is-live":"")+'"><div class="pv-classroom-card-top"><span class="pv-classroom-card-icon">'+iconSvg("video",24)+'</span><span class="pv-classroom-card-state '+(live?"is-live":"")+'">'+(live?"در حال برگزاری":"اتاق آماده")+'</span></div><h3>'+esc(c.name)+'</h3><p>دبیر: '+esc(c.teacherName||"تعیین نشده")+'</p><small>'+(live?(Number(live.participantCount||0)+" نفر حاضر · ظرفیت ۳۰ نفر"):"هنوز جلسه‌ای شروع نشده است.")+'</small><button type="button" '+(!action?"disabled":"")+' data-pv-room-action="'+action+'" data-class-id="'+esc(c.id)+'" data-class-name="'+esc(c.name)+'">'+buttonText+' '+(live?"←":"")+'</button></article>';
+   }).join("");
+   content='<section class="pv-classroom"><div class="pv-classroom-hero pv-classroom-hero-pro"><div class="pv-live-mark"><span></span> فضای کلاس زنده پیوند</div><div class="pv-classroom-heading"><div><h2>'+(role==="teacher"?"کلاس‌های تحت تدریس من":"کلاس‌های مجاز من")+'</h2><p>محیط آموزشی یکپارچه با پیوند · تصویر و صدا · گفت‌وگوی جلسه · مدیریت اجازه صحبت</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-classroom-capacity"><span>'+iconSvg("users",18)+' حداکثر ۳۰ نفر در هر کلاس</span><span>'+iconSvg("shield",18)+' ورود فقط با عضویت مدرسه</span><span>'+iconSvg("clock",18)+' بدون ضبط خودکار</span></div></div><div class="pv-classroom-directory">'+(cards||'<div class="portal-empty">'+(role==="teacher"?"هنوز کلاسی به حساب تو اختصاص داده نشده است.":"هنوز عضو کلاسی نیستی.")+'</div>')+'</div><section class="pv-classroom-studio-wrap"><div class="pv-classroom-studio-title"><div><small>محیط جلسه</small><h3>اتاق زنده کلاس</h3></div><span>کاملاً داخل پیوند</span></div><div id="pvClassroomStudio" class="pv-classroom-studio"><div class="pv-classroom-loading"><span class="pv-classroom-studio-mark">'+iconSvg("video",32)+'</span><b>برای شروع یا ورود، یکی از کلاس‌ها را انتخاب کن</b><small>دانش‌آموز فقط پس از شروع دبیر می‌تواند وارد اتاق شود.</small></div></div></section><p class="pv-classroom-note">این نسخه از ارتباط مستقیم WebRTC استفاده می‌کند تا به سرویس رسانه‌ای پولی وابسته نباشد. کیفیت به اینترنت و سازگاری شبکهٔ شرکت‌کنندگان بستگی دارد؛ در بعضی شبکه‌ها که اتصال مستقیم را مسدود می‌کنند، صدا یا تصویر ممکن است برقرار نشود. برای کلاس‌های بزرگ با کیفیت تضمین‌شده به سرور رسانه‌ای واسط نیاز است.</p></section>';
    const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
   }else if(key==="timetable"){
    const pair=await Promise.all([request("timetable"),request("classes")]);const d=pair[0];portalClasses=pair[1].classes||[];const days=["شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"];
