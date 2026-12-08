@@ -318,6 +318,13 @@ function classroomRenderParticipants(state){
         catch(error){classroomSetStatus(state,error.message)}finally{permit.disabled=false;}
       });
       row.append(permit);
+      for(const [key,label] of [["camera","دوربین"],["board","تخته"]]){
+        const allowed=!!state.allPermissions?.[Number(p.userId)]?.[key];
+        const extra=document.createElement("button");extra.type="button";extra.className="pv-classroom-permission";
+        extra.textContent=(allowed?"لغو ":"اجازه ")+label;
+        extra.addEventListener("click",async()=>{extra.disabled=true;try{await classroomSetPermission(state,p.userId,key,!allowed);}catch(error){classroomSetStatus(state,error.message);}finally{extra.disabled=false;}});
+        row.append(extra);
+      }
     }
     list.append(row);
   });
