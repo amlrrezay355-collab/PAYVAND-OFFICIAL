@@ -318,7 +318,13 @@ async function ensurePlatformTables(env) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,
       sender_name TEXT NOT NULL,message TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_chat_room ON classroom_chat_messages(room_id,id)")
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_chat_room ON classroom_chat_messages(room_id,id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS classroom_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,user_id INTEGER NOT NULL,display_name TEXT NOT NULL,request_type TEXT NOT NULL DEFAULT 'help',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,handled_at TEXT)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_requests_room ON classroom_requests(room_id,status,id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS classroom_participant_permissions(room_id INTEGER NOT NULL,user_id INTEGER NOT NULL,permission TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0,updated_by INTEGER NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(room_id,user_id,permission))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS classroom_board_events(id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_json TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_board_events ON classroom_board_events(room_id,id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS classroom_materials(id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,uploader_id INTEGER NOT NULL,file_name TEXT NOT NULL,mime_type TEXT NOT NULL,data_url TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
   ]);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
