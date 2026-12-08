@@ -602,3 +602,13 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-error p{color:#c5d2e1;font-size:12px;line-height:1.8}
 @media(max-width:850px){.pv-classroom-session-grid{grid-template-columns:1fr}.pv-classroom-side{display:grid;grid-template-columns:1fr 1fr}.pv-classroom-chat-panel{min-height:240px}}
 @media(max-width:600px){.pv-classroom-hero.pv-classroom-hero-pro{padding:15px}.pv-classroom-capacity{display:grid;grid-template-columns:1fr}.pv-classroom-directory{grid-template-columns:1fr}.pv-classroom-studio-wrap{padding:10px}.pv-classroom-session-head{align-items:flex-start;flex-direction:column}.pv-classroom-exit{width:100%}.pv-classroom-session-grid{padding:8px}.pv-classroom-side{display:flex}.pv-video-grid{grid-template-columns:repeat(2,minmax(0,1fr));min-height:180px}.pv-video-tile{border-radius:10px}.pv-classroom-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pv-classroom-controls button{min-width:0}.pv-classroom-studio-title{align-items:flex-start;flex-direction:column}}
+
+.pv-classroom-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pv-classroom-fullscreen{border:1px solid #ffffff35;border-radius:11px;padding:9px 12px;background:#ffffff12;color:#fff;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+.pv-classroom-remote-audio{display:none}
+.pv-classroom-studio:fullscreen{width:100vw;height:100vh;max-width:none;min-height:100vh;border-radius:0;overflow:auto;background:#0e1a2b}
+.pv-classroom-studio:fullscreen .pv-classroom-session-grid{min-height:calc(100vh - 76px);grid-template-columns:minmax(0,1fr) 340px}
+.pv-classroom-studio:fullscreen .pv-video-grid{min-height:calc(100vh - 250px);grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.pv-classroom-studio:fullscreen .pv-classroom-chat-log{max-height:none;min-height:220px}
+@media(max-width:850px){.pv-classroom-studio:fullscreen .pv-classroom-session-grid{grid-template-columns:1fr}.pv-classroom-studio:fullscreen .pv-classroom-side{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.pv-classroom-head-actions{width:100%}.pv-classroom-head-actions button{flex:1}.pv-classroom-studio:fullscreen .pv-classroom-side{display:flex}.pv-classroom-studio:fullscreen .pv-video-grid{min-height:260px;grid-template-columns:repeat(2,minmax(0,1fr))}}
