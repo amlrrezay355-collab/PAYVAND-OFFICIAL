@@ -612,3 +612,11 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-studio:fullscreen .pv-classroom-chat-log{max-height:none;min-height:220px}
 @media(max-width:850px){.pv-classroom-studio:fullscreen .pv-classroom-session-grid{grid-template-columns:1fr}.pv-classroom-studio:fullscreen .pv-classroom-side{display:grid;grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.pv-classroom-head-actions{width:100%}.pv-classroom-head-actions button{flex:1}.pv-classroom-studio:fullscreen .pv-classroom-side{display:flex}.pv-classroom-studio:fullscreen .pv-video-grid{min-height:260px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fullscreen fallback for browsers that do not implement the Fullscreen API */
+.pv-classroom-studio.pv-fullscreen-fallback{position:fixed!important;inset:0!important;z-index:2147483000!important;width:100vw!important;height:100vh!important;max-width:none!important;min-height:100vh!important;margin:0!important;border-radius:0!important;overflow:auto!important;background:#0e1a2b!important}
+.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-session-grid{min-height:calc(100vh - 76px);grid-template-columns:minmax(0,1fr) 340px}
+.pv-classroom-studio.pv-fullscreen-fallback .pv-video-grid{min-height:calc(100vh - 250px);grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-chat-log{max-height:none;min-height:220px}
+@media(max-width:850px){.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-session-grid{grid-template-columns:1fr}.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-side{display:grid;grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-side{display:flex}.pv-classroom-studio.pv-fullscreen-fallback .pv-video-grid{min-height:260px;grid-template-columns:repeat(2,minmax(0,1fr))}}
