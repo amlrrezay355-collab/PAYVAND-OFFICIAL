@@ -333,7 +333,7 @@ function classroomRenderParticipants(state){
   const own=(state.participants||[]).find(p=>Number(p.userId)===Number(portalUser.id));
   if(own&&!state.isHost&&state.canSpeak!==!!own.canSpeak){
     state.canSpeak=!!own.canSpeak;
-    if(!state.canSpeak&&state.localStream)state.localStream.getTracks().forEach(t=>t.enabled=false);
+    if(!state.canSpeak&&state.localStream){const audio=state.localStream.getAudioTracks()[0];if(audio)audio.enabled=false;if(!classroomCanUse(state,"camera")){const video=state.localStream.getVideoTracks()[0];if(video)video.enabled=false;}}
     classroomRefreshControls(state);
   }
 }
@@ -381,6 +381,8 @@ async function classroomLoadPermissions(state){
     const mine={},all={};
     for(const p of d.permissions||[]){if(Number(p.userId)===Number(portalUser.id))mine[p.permission]=!!p.enabled;all[Number(p.userId)]=all[Number(p.userId)]||{};all[Number(p.userId)][p.permission]=!!p.enabled;}
     state.permissions=mine;state.allPermissions=all;
+    if(!classroomCanUse(state,"microphone")){const a=state.localStream?.getAudioTracks()[0];if(a)a.enabled=false;}
+    if(!classroomCanUse(state,"camera")){const v=state.localStream?.getVideoTracks()[0];if(v)v.enabled=false;}
     classroomRefreshControls(state);
     classroomRefreshBoardTools(state);if(state.isTeacher||state.isManager)classroomRenderParticipants(state);
   }catch(error){classroomSetStatus(state,"دریافت دسترسی‌های کلاس انجام نشد: "+error.message);}
