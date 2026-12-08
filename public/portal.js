@@ -318,7 +318,7 @@ function classroomRenderParticipants(state){
         catch(error){classroomSetStatus(state,error.message)}finally{permit.disabled=false;}
       });
       row.append(permit);
-      for(const [key,label] of [["camera","دوربین"],["board","تخته"]]){
+      for(const [key,label] of [["camera","دوربین"],["board","تخته"],["materials","فایل درس"]]){
         const allowed=!!state.allPermissions?.[Number(p.userId)]?.[key];
         const extra=document.createElement("button");extra.type="button";extra.className="pv-classroom-permission";
         extra.textContent=(allowed?"لغو ":"اجازه ")+label;
@@ -479,7 +479,7 @@ function classroomSetupBoard(state){
   classroomRefreshBoardTools(state);
 }
 async function classroomLoadMaterials(state){
-  if(state.closed||state.materialsBusy)return;state.materialsBusy=true;
+  if(state.closed||state.materialsBusy||!classroomCanUse(state,"materials"))return;state.materialsBusy=true;
   try{
     const d=await request("classrooms/"+state.classId+"/materials");
     state.materialsList.textContent="";
