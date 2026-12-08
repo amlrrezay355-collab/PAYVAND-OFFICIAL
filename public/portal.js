@@ -211,7 +211,8 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   }
   const pc=new RTCPeerConnection({iceServers,iceCandidatePoolSize:10,bundlePolicy:"max-bundle"});
   state.peers.set(remoteId,pc);state.peerNames.set(remoteId,remoteName||"شرکت‌کننده");state.pendingCandidates.set(remoteId,[]);
-  if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
+  if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=350000;p.encodings[0].maxFramerate=15;sender.setParameters(p).catch(()=>{});}}catch(error){classroomSetStatus(state,"افزودن رسانه "+track.kind+" ناموفق بود: "+error.message);}});
+  if(!state.localStream?.getVideoTracks().length){try{pc.addTransceiver("video",{direction:"recvonly"});}catch{}}
   pc.remoteStream=new MediaStream();
   pc.ontrack=event=>{
     const track=event.track;
@@ -515,6 +516,25 @@ function classroomToggleSidePanel(state,panel){
   grid.classList.toggle("pv-hide-"+panel);
   const btn=state.studio.querySelector('[data-toggle-panel="'+panel+'"]');
   if(btn)btn.textContent=grid.classList.contains("pv-hide-"+panel)?"نمایش "+(panel==="people"?"شرکت‌کنندگان":"گفت‌وگو"):"بستن "+(panel==="people"?"شرکت‌کنندگان":"گفت‌وگو");
+}
+async function classroomCheckVideo(state){
+  if(state.closed)return;
+  for(const [peerId,pc] of state.peers){
+    try{
+      const stats=await pc.getStats();
+      let inbound=null,outbound=null;
+      stats.forEach(report=>{
+        if(report.type==="inbound-rtp"&&report.kind==="video"&&!report.isRemote)inbound=report;
+        if(report.type==="outbound-rtp"&&report.kind==="video"&&!report.isRemote)outbound=report;
+      });
+      if(inbound){
+        const frames=Number(inbound.framesDecoded||inbound.framesReceived||0);
+        if(frames===0)classroomSetStatus(state,"ویدئو با شرکت‌کننده "+(state.peerNames.get(peerId)||"مقابل")+" مذاکره شده، اما هنوز فریمی دریافت نشده است.");
+      }else if(outbound&&Number(outbound.framesEncoded||0)===0){
+        classroomSetStatus(state,"دوربین محلی به اتصال افزوده شده اما هنوز فریم خروجی تولید نکرده است.");
+      }
+    }catch{}
+  }
 }
 async function classroomLoadChat(state){
   if(state.closed||state.chatBusy)return;state.chatBusy=true;
