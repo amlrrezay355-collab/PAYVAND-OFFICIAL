@@ -194,6 +194,7 @@ async function ensurePlatformTables(env) {
       joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY(class_id,user_id)
     )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS class_teachers (class_id INTEGER NOT NULL,teacher_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL DEFAULT 0,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(class_id,teacher_id))`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS school_announcements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
@@ -357,6 +358,7 @@ async function ensurePlatformTables(env) {
     await env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role,joined_at) SELECT class_id,user_id,"+roleExpr+","+joinedExpr+" FROM class_members").run();
   }
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_platform_class_members_user ON platform_class_members(user_id,class_id)").run();
+  await env.DB.prepare("INSERT OR IGNORE INTO class_teachers(class_id,teacher_id,assigned_by) SELECT id,teacher_id,created_by FROM school_classes WHERE teacher_id IS NOT NULL").run();
   const defaultClassOwner=await env.DB.prepare("SELECT id FROM users ORDER BY CASE WHEN role IN ('creator','owner') THEN 0 WHEN role IN ('admin','school_admin') THEN 1 WHEN role='teacher' THEN 2 ELSE 3 END,id LIMIT 1").first();
   if(defaultClassOwner){
     const defaults=[["هفتم / کلاس ۱","PV7A1"],["هفتم / کلاس ۲","PV7A2"],["هشتم / کلاس ۱","PV8A1"],["هشتم / کلاس ۲","PV8A2"],["نهم / کلاس ۱","PV9A1"],["نهم / کلاس ۲","PV9A2"]];
@@ -365,7 +367,15 @@ async function ensurePlatformTables(env) {
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) SELECT c.name,?, ?,c.id FROM school_classes c WHERE c.name=? AND NOT EXISTS(SELECT 1 FROM school_groups g WHERE g.class_id=c.id)").bind("گروه گفت‌وگوی رسمی کلاس",defaultClassOwner.id,name)));
     await env.DB.batch(defaults.map(([name])=>env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT g.id,m.user_id FROM school_groups g JOIN school_classes c ON c.id=g.class_id JOIN platform_class_members m ON m.class_id=c.id WHERE c.name=?").bind(name)));
   }
-    platformSchemaReady = true;
+    const managers=await env.DB.prepare("SELECT id,role FROM users WHERE is_active=1 AND role IN ('creator','owner','admin','school_admin')").all();
+  const allClasses=await env.DB.prepare("SELECT id FROM school_classes").all();
+  const managerStatements=[];
+  for(const m of (managers.results||[])) for(const c of (allClasses.results||[])){
+    managerStatements.push(env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role) VALUES(?,?,?)").bind(c.id,m.id,m.role));
+    managerStatements.push(env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) SELECT id,? FROM school_groups WHERE class_id=?").bind(m.id,c.id));
+  }
+  for(let i=0;i<managerStatements.length;i+=80) await env.DB.batch(managerStatements.slice(i,i+80));
+  platformSchemaReady = true;
 }
 
 const isPlatformManager = user => ["admin","school_admin","creator","owner"].includes(String(user?.role || "").toLowerCase());
