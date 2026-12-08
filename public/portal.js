@@ -561,7 +561,7 @@ async function classroomSendChat(state){
 async function classroomClose(sendServer){
   const state=activeClassroom;if(!state)return;
   activeClassroom=null;state.closed=true;
-  clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);clearInterval(state.boardTimer);clearInterval(state.requestTimer);clearInterval(state.materialsTimer);
+  clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);clearInterval(state.boardTimer);clearInterval(state.requestTimer);clearInterval(state.materialsTimer);clearInterval(state.videoTimer);
   for(const pc of state.peers.values())try{pc.close()}catch{}
   state.localStream?.getTracks().forEach(track=>track.stop());
   if(sendServer)try{await request("classrooms/"+state.classId+"/"+(state.isHost?"end":"leave"),"POST",{});}catch{}
@@ -576,7 +576,7 @@ async function classroomEnter(area,classId,className,action){
     const joined=await request("classrooms/"+classId+"/join","POST",{});
     const state={classId:Number(classId),className,isHost:!!joined.isHost,hostId:Number(joined.hostId),canSpeak:!!joined.canSpeak,
       roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
-      channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,chatCursor:0,chatBusy:false};
+      channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,videoTimer:null,chatCursor:0,chatBusy:false};
     activeClassroom=state;
     studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
       '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-audio-unlock>فعال‌سازی صدای کلاس</button><button type="button" data-hand '+(state.isHost||state.canSpeak?'hidden':'')+'>درخواست صحبت</button></div>'+
@@ -625,6 +625,7 @@ async function classroomEnter(area,classId,className,action){
     state.peopleTimer=setInterval(()=>{classroomSyncParticipants(state);classroomLoadPermissions(state);if(state.isHost)classroomLoadRequests(state);},3000);
     await classroomLoadPermissions(state);await classroomLoadRequests(state);await classroomLoadBoard(state);await classroomLoadMaterials(state);
     state.boardTimer=setInterval(()=>classroomLoadBoard(state),1200);state.requestTimer=setInterval(()=>classroomLoadRequests(state),2500);state.materialsTimer=setInterval(()=>classroomLoadMaterials(state),5000);
+    state.videoTimer=setInterval(()=>classroomCheckVideo(state),6000);
     await classroomLoadChat(state);
     state.chatTimer=setInterval(()=>classroomLoadChat(state),1800);
     state.heartbeatTimer=setInterval(()=>request("classrooms/"+state.classId+"/heartbeat","POST",{}).catch(()=>{}),10000);
