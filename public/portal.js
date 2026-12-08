@@ -202,7 +202,14 @@ function classroomSetupChannel(state,remoteId,channel){
 async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   remoteId=Number(remoteId);
   if(state.peers.has(remoteId))return state.peers.get(remoteId);
-  const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun.l.google.com:19302"}],iceCandidatePoolSize:10,bundlePolicy:"max-bundle"});
+  let iceServers=[{urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun.l.google.com:19302"}];
+  try{
+    const turn=await request("classrooms/"+state.classId+"/ice","POST",{peerUserId:remoteId});
+    if(Array.isArray(turn.iceServers)&&turn.iceServers.length)iceServers=turn.iceServers;
+  }catch(error){
+    classroomSetStatus(state,"TURN در دسترس نیست؛ اتصال مستقیم امتحان می‌شود. "+error.message);
+  }
+  const pc=new RTCPeerConnection({iceServers,iceCandidatePoolSize:10,bundlePolicy:"max-bundle"});
   state.peers.set(remoteId,pc);state.peerNames.set(remoteId,remoteName||"شرکت‌کننده");state.pendingCandidates.set(remoteId,[]);
   if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
   pc.remoteStream=new MediaStream();
