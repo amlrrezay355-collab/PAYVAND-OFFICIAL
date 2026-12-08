@@ -1333,8 +1333,9 @@ async function handleApi(request, env) {
       if(!ok)return json({success:false,message:"دسترسی ندارید."},403);
       const rows=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,CASE WHEN r.user_id=u.id THEN 'representative' ELSE u.role END AS role,CASE WHEN r.user_id=u.id THEN 1 ELSE 0 END AS isRepresentative FROM platform_class_members m JOIN users u ON u.id=m.user_id LEFT JOIN class_representatives r ON r.class_id=m.class_id WHERE m.class_id=? ORDER BY u.full_name").bind(cid).all();
       const available=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM users u WHERE u.role IN ('student','representative') AND u.is_active=1 AND (EXISTS(SELECT 1 FROM platform_class_members own WHERE own.class_id=? AND own.user_id=u.id) OR NOT EXISTS(SELECT 1 FROM platform_class_members other WHERE other.user_id=u.id)) ORDER BY u.full_name").bind(cid).all();
-      const availableTeachers=await env.DB.prepare("SELECT id,full_name AS fullName,username FROM users WHERE role='teacher' AND is_active=1 ORDER BY full_name").all();
-      return json({success:true,members:rows.results||[],availableStudents:available.results||[],availableTeachers:availableTeachers.results||[]});
+      const availableTeachers=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username,EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=? AND ct.teacher_id=u.id) AS isAssigned FROM users u WHERE u.role='teacher' AND u.is_active=1 ORDER BY u.full_name").bind(cid).all();
+      const classTeachers=await env.DB.prepare("SELECT u.id,u.full_name AS fullName,u.username FROM class_teachers ct JOIN users u ON u.id=ct.teacher_id WHERE ct.class_id=? ORDER BY u.full_name").bind(cid).all();
+      return json({success:true,members:rows.results||[],availableStudents:available.results||[],availableTeachers:availableTeachers.results||[],classTeachers:classTeachers.results||[]});
     }
     const classTeacher=path.match(/^\/api\/platform\/classes\/(\d+)\/teacher$/);
     if(classTeacher&&method==="PUT"){
