@@ -293,7 +293,26 @@ async function ensurePlatformTables(env) {
     )`),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_quiz_events(id INTEGER PRIMARY KEY AUTOINCREMENT,quiz_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS support_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,subject TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_rooms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,class_id INTEGER NOT NULL,host_id INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'live',max_participants INTEGER NOT NULL DEFAULT 30,
+      started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,ended_at TEXT
+    )`),
+    env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_classroom_one_live_per_class
+      ON classroom_rooms(class_id) WHERE status='live'`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_participants (
+      room_id INTEGER NOT NULL,user_id INTEGER NOT NULL,display_name TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'student',can_speak INTEGER NOT NULL DEFAULT 0,
+      joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,last_seen TEXT NOT NULL,left_at TEXT,
+      PRIMARY KEY(room_id,user_id)
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_signals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,from_user_id INTEGER NOT NULL,
+      to_user_id INTEGER NOT NULL,signal_type TEXT NOT NULL,payload TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_signals_recipient ON classroom_signals(room_id,to_user_id,id)")
   ]);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -931,6 +950,148 @@ async function handleApi(request, env) {
 
     const elevated=["creator","owner","admin","school_admin"].includes(String(me.role||"").toLowerCase());
     const staff=["creator","owner","admin","school_admin","teacher"].includes(String(me.role||"").toLowerCase());
+
+    const classroomAccess=async classId=>{
+      const cls=await env.DB.prepare("SELECT id,name,teacher_id AS teacherId FROM school_classes WHERE id=?").bind(classId).first();
+      if(!cls)return {error:404,message:"کلاس پیدا نشد."};
+      const manager=isPlatformManager(me),assigned=Number(cls.teacherId)===Number(me.id);
+      const member=!!(await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(classId,me.id).first());
+      if(!manager&&!assigned&&!member)return {error:403,message:"فقط اعضای همان کلاس می‌توانند وارد اتاق شوند."};
+      return {cls,manager,assigned,member,canHost:manager||assigned};
+    };
+    const classroomNow=()=>new Date().toISOString();
+    const classroomCutoff=seconds=>new Date(Date.now()-seconds*1000).toISOString();
+
+    if(path==="/api/platform/classrooms"&&method==="GET"){
+      const cutoff=classroomCutoff(40);
+      const rows=await env.DB.prepare(`SELECT r.id AS roomId,r.class_id AS classId,r.host_id AS hostId,
+        r.started_at AS startedAt,r.max_participants AS maxParticipants,c.name AS className,
+        (SELECT COUNT(*) FROM classroom_participants p WHERE p.room_id=r.id AND p.left_at IS NULL AND p.last_seen>=?) AS participantCount
+        FROM classroom_rooms r JOIN school_classes c ON c.id=r.class_id
+        WHERE r.status='live' AND (?=1 OR c.teacher_id=? OR EXISTS(SELECT 1 FROM platform_class_members m WHERE m.class_id=c.id AND m.user_id=?))
+        ORDER BY r.started_at DESC`).bind(cutoff,isPlatformManager(me)?1:0,me.id,me.id).all();
+      return json({success:true,rooms:rows.results||[]});
+    }
+
+    const classroomPermissionRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)\/participants\/(\d+)\/permission$/);
+    if(classroomPermissionRoute&&method==="POST"){
+      const classId=Number(classroomPermissionRoute[1]),targetId=Number(classroomPermissionRoute[2]);
+      const access=await classroomAccess(classId);
+      if(access.error)return json({success:false,message:access.message},access.error);
+      const room=await env.DB.prepare("SELECT id,host_id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+      if(!room)return json({success:false,message:"کلاس مجازی فعال نیست."},404);
+      if(!access.manager&&Number(room.host_id)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده یا مدیر می‌تواند اجازه صحبت بدهد."},403);
+      let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
+      const canSpeak=b.canSpeak===true?1:0;
+      const changed=await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(canSpeak,room.id,targetId).run();
+      if(!changed.meta.changes)return json({success:false,message:"شرکت‌کننده در کلاس فعال نیست."},404);
+      return json({success:true,canSpeak:!!canSpeak});
+    }
+
+    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals))?$/);
+    if(classroomRoute){
+      const classId=Number(classroomRoute[1]),action=classroomRoute[2]||"status";
+      const access=await classroomAccess(classId);
+      if(access.error)return json({success:false,message:access.message},access.error);
+      if(action==="start"&&method==="POST"){
+        if(!access.canHost)return json({success:false,message:"فقط دبیر همان کلاس، مدیر یا سازنده می‌تواند کلاس را شروع کند."},403);
+        const old=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(old&&Number(old.hostId)!==Number(me.id))return json({success:false,message:"این کلاس هم‌اکنون توسط دبیر دیگری در حال برگزاری است."},409);
+        if(old)return json({success:true,roomId:old.id,hostId:old.hostId,isHost:true,message:"اتاق فعال قبلی بازیابی شد."});
+        try{
+          const created=await env.DB.prepare("INSERT INTO classroom_rooms(class_id,host_id,status,max_participants) VALUES(?,?,'live',30)").bind(classId,me.id).run();
+          const roomId=Number(created.meta.last_row_id),now=classroomNow();
+          await env.DB.prepare("INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen) VALUES(?,?,?,?,1,?)")
+            .bind(roomId,me.id,String(me.full_name||me.username||"دبیر").slice(0,80),"teacher",now).run();
+          await env.DB.prepare("DELETE FROM classroom_signals WHERE created_at<datetime('now','-1 hour')").run();
+          return json({success:true,roomId,hostId:me.id,isHost:true,message:"کلاس مجازی شروع شد."},201);
+        }catch(error){
+          const active=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+          if(active)return json({success:false,message:"یک اتاق فعال برای این کلاس وجود دارد."},409);
+          throw error;
+        }
+      }
+      if(action==="join"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId,max_participants AS maxParticipants,started_at AS startedAt FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"هنوز دبیر کلاس را شروع نکرده است."},404);
+        const host=await env.DB.prepare("SELECT last_seen FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,room.hostId).first();
+        if(!host||host.last_seen<classroomCutoff(75)){
+          await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=? AND status='live'").bind(room.id).run();
+          return json({success:false,message:"ارتباط دبیر قطع شده و کلاس پایان یافته است."},410);
+        }
+        const now=classroomNow(),cutoff=classroomCutoff(40);
+        await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
+        const existing=await env.DB.prepare("SELECT user_id FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=?").bind(room.id,cutoff).first();
+        if(!existing&&Number(count?.n||0)>=Math.min(30,Number(room.maxParticipants||30)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۳۰ نفر می‌توانند وارد شوند."},409);
+        const isHost=Number(room.hostId)===Number(me.id),role=isHost?"teacher":(access.manager?"manager":(access.assigned?"teacher":"student"));
+        await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
+          VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
+          .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,isHost?1:0,now).run();
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,canSpeak:isHost||access.manager,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+      }
+      if(action==="heartbeat"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس پایان یافته است."},410);
+        const updated=await env.DB.prepare("UPDATE classroom_participants SET last_seen=? WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(classroomNow(),room.id,me.id).run();
+        if(!updated.meta.changes)return json({success:false,message:"عضویت فعال کلاس پیدا نشد."},403);
+        return json({success:true});
+      }
+      if(action==="participants"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId,started_at AS startedAt,max_participants AS maxParticipants FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,ended:true,message:"کلاس پایان یافته است."},410);
+        const cutoff=classroomCutoff(40);
+        const host=await env.DB.prepare("SELECT last_seen FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,room.hostId).first();
+        if(!host||host.last_seen<classroomCutoff(75)){
+          await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=? AND status='live'").bind(room.id).run();
+          return json({success:false,ended:true,message:"ارتباط دبیر قطع شده و کلاس پایان یافته است."},410);
+        }
+        await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
+        const rows=await env.DB.prepare("SELECT user_id AS userId,display_name AS displayName,role,can_speak AS canSpeak,last_seen AS lastSeen FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=? ORDER BY CASE WHEN user_id=? THEN 0 ELSE 1 END,joined_at").bind(room.id,cutoff,room.hostId).all();
+        return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:30});
+      }
+      if(action==="signals"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const member=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!member)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const after=Math.max(0,Number(url.searchParams.get("after")||0)||0);
+        const rows=await env.DB.prepare("SELECT id,from_user_id AS fromUserId,signal_type AS type,payload FROM classroom_signals WHERE room_id=? AND to_user_id=? AND id>? AND created_at>datetime('now','-10 minutes') ORDER BY id ASC LIMIT 100").bind(room.id,me.id,after).all();
+        return json({success:true,signals:(rows.results||[]).map(x=>({...x,payload:(()=>{try{return JSON.parse(x.payload)}catch{return {}}})()}))});
+      }
+      if(action==="signals"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const sender=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!sender)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"پیام اتصال معتبر نیست."},400)}
+        const toUserId=Number(b.toUserId),type=String(b.type||"");
+        if(!Number.isSafeInteger(toUserId)||toUserId===Number(me.id)||!["offer","answer","candidate","hand"].includes(type))return json({success:false,message:"پیام اتصال نامعتبر است."},400);
+        if(Number(me.id)!==Number(room.hostId)&&toUserId!==Number(room.hostId))return json({success:false,message:"ارتباط مستقیم فقط بین دبیر و شرکت‌کننده مجاز است."},403);
+        const target=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,toUserId).first();
+        if(!target)return json({success:false,message:"گیرنده در کلاس فعال نیست."},404);
+        const payload=JSON.stringify(b.payload??{});
+        if(payload.length>48000)return json({success:false,message:"بسته اتصال بیش از حد بزرگ است."},413);
+        await env.DB.prepare("INSERT INTO classroom_signals(room_id,from_user_id,to_user_id,signal_type,payload) VALUES(?,?,?,?,?)").bind(room.id,me.id,toUserId,type,payload).run();
+        return json({success:true});
+      }
+      if(action==="leave"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:true});
+        await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND user_id=?").bind(room.id,me.id).run();
+        if(Number(room.hostId)===Number(me.id))await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(room.id).run();
+        return json({success:true});
+      }
+      if(action==="end"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:true});
+        if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده یا مدیر می‌تواند کلاس را پایان دهد."},403);
+        await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(room.id).run();
+        await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL").bind(room.id).run();
+        return json({success:true,message:"کلاس پایان یافت."});
+      }
+      return json({success:false,message:"درخواست کلاس مجازی معتبر نیست."},405);
+    }
     if(path==="/api/platform/media"&&method==="GET"){
       const rows=await env.DB.prepare("SELECT f.id,f.title,f.description,f.category,f.file_name AS fileName,f.mime_type AS mimeType,f.created_at AS createdAt,u.full_name AS uploaderName,f.uploaded_by AS uploadedBy FROM school_media_files f JOIN users u ON u.id=f.uploaded_by ORDER BY f.id DESC LIMIT 100").all();
       return json({success:true,items:(rows.results||[]).map(x=>({...x,canDelete:elevated||Number(x.uploadedBy)===Number(me.id)}))});
