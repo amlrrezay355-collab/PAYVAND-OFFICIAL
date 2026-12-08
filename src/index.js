@@ -1024,11 +1024,11 @@ async function handleApi(request, env) {
         const existing=await env.DB.prepare("SELECT user_id FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=?").bind(room.id,cutoff).first();
         if(!existing&&Number(count?.n||0)>=Math.min(30,Number(room.maxParticipants||30)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۳۰ نفر می‌توانند وارد شوند."},409);
-        const isHost=Number(room.hostId)===Number(me.id),role=isHost?"teacher":(access.manager?"manager":(access.assigned?"teacher":"student"));
+        const isHost=Number(room.hostId)===Number(me.id),role=isHost?"teacher":(access.manager?"manager":(access.assigned?"teacher":"student")),initialCanSpeak=isHost||access.manager||access.assigned;
         await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
-          .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,isHost?1:0,now).run();
-        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,canSpeak:isHost||access.manager,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+          .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,canSpeak:isHost||access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
       }
       if(action==="heartbeat"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
