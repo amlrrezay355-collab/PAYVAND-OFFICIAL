@@ -1307,6 +1307,7 @@ async function handleApi(request, env) {
       const saved=await env.DB.prepare("INSERT INTO school_classes(name,subject,description,join_code,teacher_id,created_by) VALUES(?,?,?,?,?,?)")
         .bind(name,subject,description,code,me.id,me.id).run();
       await addClassMember(env.DB,saved.meta.last_row_id,me.id,me.role||"teacher");
+      if(String(me.role)==="teacher") await env.DB.prepare("INSERT OR IGNORE INTO class_teachers(class_id,teacher_id,assigned_by) VALUES(?,?,?)").bind(saved.meta.last_row_id,me.id,me.id).run();
       const group=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) VALUES(?,?,?,?)").bind(name,"گروه گفت‌وگوی رسمی کلاس",me.id,saved.meta.last_row_id).run();
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.meta.last_row_id,me.id).run();
       return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code,groupId:group.meta.last_row_id},message:"کلاس و گروه گفت‌وگوی آن ساخته شدند."},201);
