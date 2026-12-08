@@ -993,7 +993,7 @@ async function handleApi(request, env) {
       return json({success:true,canSpeak:!!canSpeak});
     }
 
-    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat))?$/);
+    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat|ice))?$/);
     if(classroomRoute){
       const classId=Number(classroomRoute[1]),action=classroomRoute[2]||"status";
       const access=await classroomAccess(classId);
@@ -1034,6 +1034,45 @@ async function handleApi(request, env) {
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
           .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
         return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,canSpeak:isHost||access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+      }
+      if(action==="ice"&&method==="POST"){
+        if(!env.TURNIX_API_TOKEN)return json({success:false,message:"تنظیم امن TURN در سرور انجام نشده است."},503);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست اتصال نامعتبر است."},400)}
+        const peerUserId=Number(b.peerUserId);
+        if(!Number.isSafeInteger(peerUserId)||peerUserId<=0||peerUserId===Number(me.id))return json({success:false,message:"شرکت‌کننده مقصد معتبر نیست."},400);
+        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const members=await env.DB.prepare("SELECT user_id FROM classroom_participants WHERE room_id=? AND user_id IN (?,?) AND left_at IS NULL").bind(room.id,me.id,peerUserId).all();
+        const activeIds=new Set((members.results||[]).map(x=>Number(x.user_id)));
+        if(!activeIds.has(Number(me.id))||!activeIds.has(peerUserId))return json({success:false,message:"هر دو شرکت‌کننده باید در کلاس فعال باشند."},403);
+        const authHeaders={Authorization:"Bearer "+env.TURNIX_API_TOKEN};
+        let usageResponse;
+        try{
+          usageResponse=await fetch("https://turnix.io/api/v1/usage/current",{headers:authHeaders,signal:AbortSignal.timeout(10000)});
+        }catch{return json({success:false,message:"بررسی سهمیه رایگان TURN انجام نشد؛ برای جلوگیری از هزینه، اتصال واسط غیرفعال ماند."},503)}
+        if(!usageResponse.ok)return json({success:false,message:"وضعیت طرح رایگان TURN قابل تأیید نیست؛ برای جلوگیری از هزینه، اتصال واسط غیرفعال ماند."},503);
+        const usage=await usageResponse.json();
+        if(String(usage.current_plan||"").toUpperCase()!=="FREE"||usage.is_overage_available!==false){
+          return json({success:false,message:"طرح حساب Turnix به‌صورت رایگانِ بدون هزینه مازاد تأیید نشد؛ اتصال واسط برای جلوگیری از هزینه متوقف شد."},503);
+        }
+        const safeLabel=value=>String(value).replace(/[^A-Za-z0-9_-]/g,"").slice(0,48);
+        const clientIp=request.headers.get("CF-Connecting-IP");
+        let turnResponse;
+        try{
+          turnResponse=await fetch("https://turnix.io/api/v1/credentials/ice",{
+            method:"POST",
+            headers:{...authHeaders,"Content-Type":"application/json",...(clientIp?{"X-TURN-CLIENT-IP":clientIp}:{})},
+            body:JSON.stringify({ttl:3600,room:safeLabel("class-"+classId),initiator_client:safeLabel("user-"+me.id),receiver_client:safeLabel("user-"+peerUserId)}),
+            signal:AbortSignal.timeout(10000)
+          });
+        }catch{return json({success:false,message:"ارتباط با سرویس TURN برقرار نشد."},502)}
+        if(!turnResponse.ok){
+          if(turnResponse.status===429)return json({success:false,message:"سهمیه رایگان TURN به پایان رسیده است؛ اتصال مستقیم همچنان امتحان می‌شود."},503);
+          return json({success:false,message:"سرویس TURN اعتبارنامه اتصال صادر نکرد."},502);
+        }
+        const turnData=await turnResponse.json();
+        if(!Array.isArray(turnData.iceServers)||!turnData.iceServers.length)return json({success:false,message:"پاسخ سرویس TURN معتبر نیست."},502);
+        return json({success:true,iceServers:turnData.iceServers,expiresAt:turnData.expiresAt||null});
       }
       if(action==="heartbeat"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
