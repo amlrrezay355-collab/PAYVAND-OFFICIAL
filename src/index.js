@@ -1310,6 +1310,10 @@ async function handleApi(request, env) {
       if(String(me.role)==="teacher") await env.DB.prepare("INSERT OR IGNORE INTO class_teachers(class_id,teacher_id,assigned_by) VALUES(?,?,?)").bind(saved.meta.last_row_id,me.id,me.id).run();
       const group=await env.DB.prepare("INSERT INTO school_groups(title,description,created_by,class_id) VALUES(?,?,?,?)").bind(name,"گروه گفت‌وگوی رسمی کلاس",me.id,saved.meta.last_row_id).run();
       await env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.meta.last_row_id,me.id).run();
+      const managers=await env.DB.prepare("SELECT id,role FROM users WHERE is_active=1 AND role IN ('creator','owner','admin','school_admin')").all();
+      const managerLinks=[];
+      for(const manager of (managers.results||[])){managerLinks.push(env.DB.prepare("INSERT OR IGNORE INTO platform_class_members(class_id,user_id,member_role) VALUES(?,?,?)").bind(saved.meta.last_row_id,manager.id,manager.role));managerLinks.push(env.DB.prepare("INSERT OR IGNORE INTO school_group_members(group_id,user_id) VALUES(?,?)").bind(group.meta.last_row_id,manager.id));}
+      if(managerLinks.length)await env.DB.batch(managerLinks);
       return json({success:true,class:{id:saved.meta.last_row_id,name,subject,joinCode:code,groupId:group.meta.last_row_id},message:"کلاس و گروه گفت‌وگوی آن ساخته شدند."},201);
     }
 
