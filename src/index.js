@@ -118,6 +118,11 @@ async function ensureChatTables(env) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL,
       sender_id INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS platform_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,
+      title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',read_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
   ]);
   const required = {
