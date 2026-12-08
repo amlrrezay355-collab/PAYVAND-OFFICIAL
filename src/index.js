@@ -914,6 +914,8 @@ async function handleApi(request, env) {
     const member=await env.DB.prepare("SELECT 1 AS ok FROM conversation_members WHERE conversation_id=? AND user_id=?").bind(conversationId,me.id).first();
     if (!member) return json({success:false,message:"به این گفت‌وگو دسترسی نداری."},403);
     const saved=await env.DB.prepare("INSERT INTO chat_messages(conversation_id,sender_id,body) VALUES(?,?,?)").bind(conversationId,me.id,message).run();
+    const recipients=await env.DB.prepare("SELECT user_id FROM conversation_members WHERE conversation_id=? AND user_id<>?").bind(conversationId,me.id).all();
+    if(recipients.results?.length) await env.DB.batch(recipients.results.map(row=>env.DB.prepare("INSERT INTO platform_notifications(user_id,title,body) VALUES(?,?,?)").bind(Number(row.user_id),"پیام جدید از "+me.full_name,message.slice(0,180))));
     return json({success:true,message:{id:saved.meta.last_row_id,body:message,senderId:me.id,senderName:me.full_name,createdAt:new Date().toISOString()}},201);
   }
 
@@ -1372,6 +1374,21 @@ async function handleApi(request, env) {
       return json({success:true,message:"پیام پشتیبانی ثبت شد."});
     }
 
+    if(path==="/api/platform/notifications"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT id,title,body,read_at AS readAt,created_at AS createdAt FROM platform_notifications WHERE user_id=? ORDER BY id DESC LIMIT 50").bind(me.id).all();
+      const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM platform_notifications WHERE user_id=? AND read_at IS NULL").bind(me.id).first();
+      return json({success:true,notifications:rows.results||[],unread:Number(unread?.n||0)});
+    }
+    const notificationRead=path.match(/^\\/api\\/platform\\/notifications\\/(\\d+)\\/read$/);
+    if(notificationRead&&method==="POST"){
+      await env.DB.prepare("UPDATE platform_notifications SET read_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?").bind(Number(notificationRead[1]),me.id).run();
+      return json({success:true});
+    }
+    if(path==="/api/platform/notifications/read-all"&&method==="POST"){
+      await env.DB.prepare("UPDATE platform_notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND read_at IS NULL").bind(me.id).run();
+      return json({success:true});
+    }
+
     if (method === "GET" && path === "/api/platform/overview") {
       const [classes, assignments, announcements, library, unread] = await Promise.all([
         env.DB.prepare(`SELECT COUNT(*) AS n FROM school_classes c
@@ -1620,7 +1637,11 @@ async function handleApi(request, env) {
         if(!owns)return json({success:false,message:"اجازه انتشار در این کلاس را نداری."},403);
       }
       const result=await env.DB.prepare("INSERT INTO school_announcements(title,body,audience,class_id,author_id) VALUES(?,?,?,?,?)").bind(title,body,audience,classId,me.id).run();
-      return json({success:true,id:result.meta.last_row_id,message:"اطلاعیه منتشر شد."},201);
+      const recipients=audience==="all"
+        ? await env.DB.prepare("SELECT id AS user_id FROM users WHERE is_active=1 AND id<>?").bind(me.id).all()
+        : await env.DB.prepare("SELECT m.user_id FROM platform_class_members m JOIN users u ON u.id=m.user_id WHERE m.class_id=? AND u.is_active=1 AND m.user_id<>?").bind(classId,me.id).all();
+      if(recipients.results?.length) await env.DB.batch(recipients.results.map(row=>env.DB.prepare("INSERT INTO platform_notifications(user_id,title,body) VALUES(?,?,?)").bind(Number(row.user_id),"اعلان جدید: "+title,body.slice(0,180))));
+      return json({success:true,id:result.meta.last_row_id,message:"اطلاعیه منتشر شد و برای اعضای مخاطب اعلان ثبت شد."},201);
     }
 
     if (method === "GET" && path === "/api/platform/assignments") {
