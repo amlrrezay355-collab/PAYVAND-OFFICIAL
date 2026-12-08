@@ -246,8 +246,24 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
     else if(pc.connectionState==="connected")classroomSetStatus(state,"اتصال زنده برقرار است.");
   };
   pc.oniceconnectionstatechange=()=>{
-    if(pc.iceConnectionState==="failed")classroomSetStatus(state,"مسیر مستقیم بین دو دستگاه پیدا نشد؛ این نسخه سرور واسط رسانه ندارد.");
-    else if(pc.iceConnectionState==="checking")classroomSetStatus(state,"در حال پیدا کردن مسیر ارتباط بین دو دستگاه…");
+    const id=Number(remoteId),status=pc.iceConnectionState;
+    if(status==="connected"||status==="completed"){
+      const timer=state.restartTimers?.get(id);if(timer)clearTimeout(timer);
+      state.restartTimers?.delete(id);state.restartAttempts?.set(id,0);
+      classroomSetStatus(state,"ارتباط تصویری با "+(state.peerNames.get(id)||"شرکت‌کننده")+" برقرار است.");
+    }else if(status==="checking"){
+      classroomSetStatus(state,"در حال پیدا کردن مسیر ارتباط تصویری…");
+    }else if(status==="disconnected"||status==="failed"){
+      classroomSetStatus(state,"ارتباط تصویر ناپایدار شد؛ پیوند در حال تلاش برای اتصال مجدد است…");
+      if(state.restartTimers?.has(id))clearTimeout(state.restartTimers.get(id));
+      const timer=setTimeout(()=>{
+        state.restartTimers?.delete(id);
+        if(state.closed||!state.peers.has(id)||!["disconnected","failed"].includes(pc.iceConnectionState))return;
+        if(state.isHost)classroomRestartPeer(state,id,pc);
+        else classroomSendSignal(state,id,"ice-restart-request",{});
+      },status==="failed"?700:3500);
+      state.restartTimers?.set(id,timer);
+    }
   };
   if(state.isHost){
     const channel=pc.createDataChannel("payvand-class-chat");classroomSetupChannel(state,remoteId,channel);
@@ -257,6 +273,18 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
     pc.ondatachannel=event=>classroomSetupChannel(state,remoteId,event.channel);
   }
   return pc;
+}
+async function classroomRestartPeer(state,remoteId,pc){
+  if(state.closed||!state.isHost||!pc||pc.signalingState!=="stable")return;
+  const attempts=Number(state.restartAttempts?.get(Number(remoteId))||0);
+  if(attempts>=2){classroomSetStatus(state,"اتصال با یکی از دستگاه‌ها برقرار نشد؛ آن شرکت‌کننده باید یک‌بار از کلاس خارج و دوباره وارد شود.");return;}
+  state.restartAttempts?.set(Number(remoteId),attempts+1);
+  try{
+    const offer=await pc.createOffer({iceRestart:true});
+    await pc.setLocalDescription(offer);
+    await classroomSendSignal(state,remoteId,"offer",pc.localDescription);
+    classroomSetStatus(state,"در حال بازسازی مسیر ارتباط تصویری…");
+  }catch(error){classroomSetStatus(state,"تلاش برای اتصال مجدد ناموفق بود: "+error.message);}
 }
 async function classroomFlushCandidates(state,remoteId,pc){
   const queue=state.pendingCandidates.get(Number(remoteId))||[];
@@ -269,6 +297,7 @@ async function classroomProcessSignals(state){
     for(const signal of d.signals||[]){
       state.signalCursor=Math.max(state.signalCursor,Number(signal.id)||0);
       const from=Number(signal.fromUserId),name=state.peerNames.get(from)||"شرکت‌کننده";
+      if(signal.type==="ice-restart-request"){if(state.isHost){const peer=state.peers.get(from);if(peer)await classroomRestartPeer(state,from,peer);}continue;}
       if(signal.type==="hand"){if(state.isHost)classroomAddChat(state,"درخواست صحبت فرستاد.",name,true);continue;}
       let pc=state.peers.get(from);
       if(!pc&&state.isHost)pc=await classroomCreatePeer(state,from,name,true);
@@ -597,6 +626,8 @@ async function classroomClose(sendServer){
   const state=activeClassroom;if(!state)return;
   activeClassroom=null;state.closed=true;
   clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);clearInterval(state.boardTimer);clearInterval(state.requestTimer);clearInterval(state.materialsTimer);clearInterval(state.videoTimer);
+  for(const timer of state.restartTimers?.values()||[])clearTimeout(timer);
+  state.restartTimers?.clear();
   for(const pc of state.peers.values())try{pc.close()}catch{}
   state.localStream?.getTracks().forEach(track=>track.stop());
   if(sendServer)try{await request("classrooms/"+state.classId+"/"+(state.isHost?"end":"leave"),"POST",{});}catch{}
@@ -610,7 +641,7 @@ async function classroomEnter(area,classId,className,action){
     if(action==="start")await request("classrooms/"+classId+"/start","POST",{});
     const joined=await request("classrooms/"+classId+"/join","POST",{});
     const state={classId:Number(classId),className,isHost:!!joined.isHost,isTeacher:!!joined.isTeacher,isManager:!!joined.isManager,hostId:Number(joined.hostId),canSpeak:!!joined.canSpeak,
-      roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
+      roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),restartTimers:new Map(),restartAttempts:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
       channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,videoTimer:null,chatCursor:0,chatBusy:false};
     activeClassroom=state;
     studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
