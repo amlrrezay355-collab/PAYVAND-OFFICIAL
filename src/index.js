@@ -312,7 +312,12 @@ async function ensurePlatformTables(env) {
       to_user_id INTEGER NOT NULL,signal_type TEXT NOT NULL,payload TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_signals_recipient ON classroom_signals(room_id,to_user_id,id)")
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_signals_recipient ON classroom_signals(room_id,to_user_id,id)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,
+      sender_name TEXT NOT NULL,message TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_classroom_chat_room ON classroom_chat_messages(room_id,id)")
   ]);
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS class_representatives(class_id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,assigned_by INTEGER NOT NULL,assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -988,7 +993,7 @@ async function handleApi(request, env) {
       return json({success:true,canSpeak:!!canSpeak});
     }
 
-    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals))?$/);
+    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat))?$/);
     if(classroomRoute){
       const classId=Number(classroomRoute[1]),action=classroomRoute[2]||"status";
       const access=await classroomAccess(classId);
@@ -1049,6 +1054,27 @@ async function handleApi(request, env) {
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const rows=await env.DB.prepare("SELECT user_id AS userId,display_name AS displayName,role,can_speak AS canSpeak,last_seen AS lastSeen FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=? ORDER BY CASE WHEN user_id=? THEN 0 ELSE 1 END,joined_at").bind(room.id,cutoff,room.hostId).all();
         return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:30});
+      }
+      if(action==="chat"&&method==="GET"){
+        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const member=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!member)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        const after=Math.max(0,Number(url.searchParams.get("after")||0)||0);
+        const rows=await env.DB.prepare("SELECT id,sender_id AS senderId,sender_name AS senderName,message,created_at AS createdAt FROM classroom_chat_messages WHERE room_id=? AND id>? ORDER BY id ASC LIMIT 100").bind(room.id,after).all();
+        return json({success:true,messages:rows.results||[]});
+      }
+      if(action==="chat"&&method==="POST"){
+        const room=await env.DB.prepare("SELECT id FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
+        const member=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!member)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
+        let b;try{b=await request.json()}catch{return json({success:false,message:"پیام نامعتبر است."},400)}
+        const message=String(b.message||"").trim().slice(0,500);
+        if(!message)return json({success:false,message:"متن پیام خالی است."},400);
+        const senderName=String(me.full_name||me.username||"کاربر").slice(0,80);
+        const saved=await env.DB.prepare("INSERT INTO classroom_chat_messages(room_id,sender_id,sender_name,message) VALUES(?,?,?,?)").bind(room.id,me.id,senderName,message).run();
+        return json({success:true,message:{id:Number(saved.meta.last_row_id),senderId:Number(me.id),senderName,message,createdAt:new Date().toISOString()}},201);
       }
       if(action==="signals"&&method==="GET"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
