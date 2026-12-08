@@ -214,10 +214,31 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
   pc.remoteStream=new MediaStream();
   pc.ontrack=event=>{
-    if(event.track&&!pc.remoteStream.getTracks().some(t=>t.id===event.track.id))pc.remoteStream.addTrack(event.track);
-    classroomSetTile(state,remoteId,state.peerNames.get(remoteId),pc.remoteStream,false);
-    event.track.onunmute=()=>classroomSetTile(state,remoteId,state.peerNames.get(remoteId),pc.remoteStream,false);
-    event.track.onended=()=>classroomSetStatus(state,"یکی از رسانه‌های شرکت‌کننده قطع شد.");
+    const incoming=event.streams&&event.streams[0];
+    if(incoming){
+      pc.remoteStream=incoming;
+    }else if(event.track&&!pc.remoteStream.getTracks().some(t=>t.id===event.track.id)){
+      pc.remoteStream.addTrack(event.track);
+    }
+    const renderRemote=()=>{
+      const stream=pc.remoteStream;
+      classroomSetTile(state,remoteId,state.peerNames.get(remoteId),stream,false);
+      const tile=state.videoGrid?.querySelector('[data-video-user="'+String(remoteId)+'"]');
+      const video=tile?.querySelector("video");
+      if(video){
+        video.muted=true;
+        video.autoplay=true;
+        video.playsInline=true;
+        if(video.srcObject!==stream)video.srcObject=stream;
+        video.play().catch(error=>classroomSetStatus(state,"ویدئوی دریافتی آماده است اما مرورگر پخش آن را متوقف کرد: "+error.message));
+      }
+    };
+    renderRemote();
+    if(event.track){
+      event.track.onunmute=renderRemote;
+      event.track.onended=()=>classroomSetStatus(state,"یکی از رسانه‌های شرکت‌کننده قطع شد.");
+      if(event.track.kind==="video")event.track.onmute=()=>classroomSetStatus(state,"جریان تصویر شرکت‌کننده موقتاً متوقف شده است.");
+    }
   };
   pc.onicecandidate=event=>{if(event.candidate)classroomSendSignal(state,remoteId,"candidate",event.candidate.toJSON?event.candidate.toJSON():event.candidate);};
   pc.onconnectionstatechange=()=>{
