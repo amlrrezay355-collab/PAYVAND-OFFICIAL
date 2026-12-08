@@ -649,3 +649,8 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-session-grid.pv-hide-people.pv-hide-chat .pv-classroom-side{display:none}
 @media(max-width:850px){.pv-classroom-head-actions{width:100%}.pv-classroom-head-actions>button{flex:1}.pv-classroom-session-grid.pv-hide-people,.pv-classroom-session-grid.pv-hide-chat{grid-template-columns:1fr}}
 @media(max-width:600px){.pv-classroom-request-tools button{flex:1 1 42%}.pv-classroom-board,.pv-classroom-materials{padding:9px}.pv-classroom-upload{display:flex;justify-content:space-between}.pv-classroom-upload input{max-width:155px}}
+
+.pv-classroom-person{flex-wrap:wrap}
+.pv-classroom-person .pv-classroom-person-meta{flex-basis:100px}
+.pv-classroom-person .pv-classroom-permission{flex:0 0 auto}
+@media(max-width:600px){.pv-classroom-person{gap:5px}.pv-classroom-person .pv-classroom-permission{padding:6px;font-size:9px}.pv-classroom-head-actions>button{min-width:0;padding:7px 5px;font-size:9px}}
