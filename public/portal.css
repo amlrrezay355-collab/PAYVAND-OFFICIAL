@@ -620,3 +620,32 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-chat-log{max-height:none;min-height:220px}
 @media(max-width:850px){.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-session-grid{grid-template-columns:1fr}.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-side{display:grid;grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-side{display:flex}.pv-classroom-studio.pv-fullscreen-fallback .pv-video-grid{min-height:260px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Payvand live classroom tools */
+.pv-classroom-head-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pv-classroom-head-actions>button{border:1px solid #ffffff30;border-radius:9px;padding:8px 10px;background:#ffffff12;color:#fff;font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.pv-classroom-head-actions .pv-classroom-exit{background:#ffffff12}
+.pv-classroom-request-tools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#17283e;color:#eaf3ff}
+.pv-classroom-request-tools b{width:100%;font-size:11px}
+.pv-classroom-request-tools button,.pv-classroom-board-tools button{border:1px solid #ffffff20;border-radius:8px;padding:7px 10px;background:#28435f;color:#eff7ff;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.pv-classroom-board,.pv-classroom-materials{margin:12px 0;padding:12px;border:1px solid #ffffff1c;border-radius:14px;background:#17283e;color:#eef5ff}
+.pv-classroom-board>header,.pv-classroom-materials>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.pv-classroom-board>header b,.pv-classroom-materials>header b{font-size:12px}
+.pv-classroom-board>header span,.pv-classroom-materials>header span{font-size:10px;color:#a9bfd6}
+.pv-classroom-board-tools{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:9px}
+#pvClassroomBoard{display:block;width:100%;height:auto;aspect-ratio:25/14;border-radius:9px;background:#fff;touch-action:none;cursor:default}
+.pv-classroom-upload{display:inline-flex;align-items:center;gap:8px;margin:4px 0 10px;padding:8px 12px;border-radius:9px;background:#284c70;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+.pv-classroom-upload input{max-width:190px;font-size:10px}
+#pvClassroomMaterialsList{display:flex;flex-wrap:wrap;gap:7px}
+.pv-classroom-material-link{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid #ffffff20;border-radius:8px;padding:8px 10px;background:#223b56;color:#dcecff;font:inherit;font-size:10px;cursor:pointer}
+.pv-classroom-material-frame{display:block;width:100%;height:min(70vh,650px);margin-top:10px;border:0;border-radius:9px;background:#fff}
+.pv-classroom-material-image{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin:10px auto;border-radius:9px;background:#fff}
+.pv-classroom-request{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid #ffffff15;color:#f5d99a;font-size:10px}
+.pv-classroom-request span{flex:1;min-width:90px}
+.pv-classroom-request button{border:1px solid #ffffff22;border-radius:7px;padding:6px 8px;background:#294765;color:#fff;font:inherit;font-size:9px;cursor:pointer}
+.pv-classroom-session-grid.pv-hide-people .pv-classroom-people-panel{display:none}
+.pv-classroom-session-grid.pv-hide-chat .pv-classroom-chat-panel{display:none}
+.pv-classroom-session-grid.pv-hide-people.pv-hide-chat{grid-template-columns:1fr}
+.pv-classroom-session-grid.pv-hide-people.pv-hide-chat .pv-classroom-side{display:none}
+@media(max-width:850px){.pv-classroom-head-actions{width:100%}.pv-classroom-head-actions>button{flex:1}.pv-classroom-session-grid.pv-hide-people,.pv-classroom-session-grid.pv-hide-chat{grid-template-columns:1fr}}
+@media(max-width:600px){.pv-classroom-request-tools button{flex:1 1 42%}.pv-classroom-board,.pv-classroom-materials{padding:9px}.pv-classroom-upload{display:flex;justify-content:space-between}.pv-classroom-upload input{max-width:155px}}
