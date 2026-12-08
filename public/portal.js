@@ -347,10 +347,9 @@ async function classroomSyncParticipants(state){
 }
 function classroomRefreshControls(state){
   if(!state.controlsNode)return;
-  const allowed=state.isHost||state.canSpeak;
   state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>{
-    btn.disabled=!allowed;
-    const kind=btn.dataset.media,track=state.localStream?.getTracks().find(t=>t.kind===kind);
+    const kind=btn.dataset.media,allowed=classroomCanUse(state,kind==="audio"?"microphone":"camera");btn.disabled=!allowed;
+    const track=state.localStream?.getTracks().find(t=>t.kind===kind);
     btn.classList.toggle("is-on",!!track?.enabled);
     btn.textContent=(kind==="audio"?"میکروفون ":"دوربین ")+(track?.enabled?"روشن":"خاموش");
   });
@@ -358,7 +357,7 @@ function classroomRefreshControls(state){
   if(hand)hand.hidden=state.isHost||state.canSpeak;
 }
 async function classroomToggleMedia(state,kind){
-  if(!state.isHost&&!state.canSpeak){classroomSetStatus(state,"برای فعال‌کردن میکروفون یا دوربین باید دبیر اجازه بدهد.");return;}
+  const permission=kind==="audio"?"microphone":"camera";if(!classroomCanUse(state,permission)){classroomSetStatus(state,"برای فعال‌کردن "+(kind==="audio"?"میکروفون":"دوربین")+" باید دبیر اجازه بدهد.");return;}
   const track=state.localStream?.getTracks().find(t=>t.kind===kind);
   if(!track){classroomSetStatus(state,"دسترسی "+(kind==="audio"?"میکروفون":"دوربین")+" در این دستگاه فراهم نیست.");return;}
   track.enabled=!track.enabled;classroomRefreshControls(state);
@@ -367,15 +366,15 @@ function classroomBroadcast(state,data,exceptId){
   const message=JSON.stringify(data);
   for(const [id,ch] of state.channels)if(id!==Number(exceptId)&&ch.readyState==="open")try{ch.send(message)}catch{}
 }
-function classroomCanUse(state,key){return !!(state.isHost||state.permissions?.[key]);}
+function classroomCanUse(state,key){return !!(state.isHost||(key==="microphone"&&state.canSpeak)||(key==="camera"&&state.canSpeak)||state.permissions?.[key]);}
 async function classroomLoadPermissions(state){
   try{
     const d=await request("classrooms/"+state.classId+"/permissions");
-    const mine={};
-    for(const p of d.permissions||[])if(Number(p.userId)===Number(portalUser.id))mine[p.permission]=!!p.enabled;
-    state.permissions=mine;
+    const mine={},all={};
+    for(const p of d.permissions||[]){if(Number(p.userId)===Number(portalUser.id))mine[p.permission]=!!p.enabled;all[Number(p.userId)]=all[Number(p.userId)]||{};all[Number(p.userId)][p.permission]=!!p.enabled;}
+    state.permissions=mine;state.allPermissions=all;
     classroomRefreshControls(state);
-    classroomRefreshBoardTools(state);
+    classroomRefreshBoardTools(state);if(state.isHost)classroomRenderParticipants(state);
   }catch(error){classroomSetStatus(state,"دریافت دسترسی‌های کلاس انجام نشد: "+error.message);}
 }
 async function classroomSetPermission(state,userId,permission,enabled){
@@ -458,7 +457,7 @@ function classroomSetupBoard(state){
   });
   const finish=()=>{if(!drawing)return;drawing=false;if(points.length>1)classroomSendBoardEvent(state,{type:"stroke",points,color:"#1d4ed8",width:4});};
   canvas.addEventListener("pointerup",finish);canvas.addEventListener("pointercancel",finish);
-  state.boardDrawButton?.addEventListener("click",()=>classroomSetStatus(state,allowed?"روی تخته بکش.":"برای نوشتن روی تخته از دبیر اجازه بگیر."));
+  state.boardDrawButton?.addEventListener("click",()=>classroomSetStatus(state,classroomCanUse(state,"board")?"روی تخته بکش.":"برای نوشتن روی تخته از دبیر اجازه بگیر."));
   state.boardTextButton?.addEventListener("click",async()=>{
     if(!classroomCanUse(state,"board"))return;
     const value=prompt("متن موردنظر برای درج روی تخته:");
@@ -535,7 +534,7 @@ async function classroomSendChat(state){
 async function classroomClose(sendServer){
   const state=activeClassroom;if(!state)return;
   activeClassroom=null;state.closed=true;
-  clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);
+  clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);clearInterval(state.boardTimer);clearInterval(state.requestTimer);clearInterval(state.materialsTimer);
   for(const pc of state.peers.values())try{pc.close()}catch{}
   state.localStream?.getTracks().forEach(track=>track.stop());
   if(sendServer)try{await request("classrooms/"+state.classId+"/"+(state.isHost?"end":"leave"),"POST",{});}catch{}
