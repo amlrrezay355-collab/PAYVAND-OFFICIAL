@@ -167,7 +167,7 @@ function classroomSetTile(state,userId,name,stream,isLocal){
   if(!tile){
     tile=document.createElement("article");tile.className="pv-video-tile";tile.dataset.videoUser=String(userId);
     const video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=true;
-    const audio=document.createElement("audio");audio.autoplay=true;audio.playsInline=true;audio.muted=!!isLocal;audio.className="pv-classroom-remote-audio";
+    const audio=document.createElement("audio");audio.autoplay=true;audio.playsInline=true;audio.muted=!!isLocal;audio.dataset.local=isLocal?"1":"0";audio.className="pv-classroom-remote-audio";
     const caption=document.createElement("div");caption.className="pv-video-caption";
     const label=document.createElement("span");label.className="pv-video-name";
     const badge=document.createElement("small");badge.className="pv-video-badge";badge.textContent=isLocal?"شما":"شرکت‌کننده";
@@ -179,8 +179,8 @@ function classroomSetTile(state,userId,name,stream,isLocal){
   if(stream&&audio.srcObject!==stream){audio.srcObject=stream;if(!isLocal)audio.play().catch(()=>{});}
 }
 function classroomUnlockAudio(state){
-  state.videoGrid?.querySelectorAll("audio").forEach(audio=>{audio.muted=false;audio.play().catch(()=>{});});
-  classroomSetStatus(state,"پخش صدای کلاس فعال شد؛ اگر هنوز صدا نمی‌آید، صدای دستگاه و مجوز مرورگر را بررسی کن.");
+  state.videoGrid?.querySelectorAll("audio:not([data-local=\"1\"])").forEach(audio=>{audio.muted=false;audio.play().catch(()=>{});});
+  classroomSetStatus(state,"صدای شرکت‌کنندگان فعال شد؛ صدای میکروفون خودت از بلندگوی خودت پخش نمی‌شود.");
 }
 function classroomSetupChannel(state,remoteId,channel){
   state.channels.set(Number(remoteId),channel);
@@ -205,14 +205,21 @@ async function classroomCreatePeer(state,remoteId,remoteName,makeOffer){
   const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}],bundlePolicy:"max-bundle"});
   state.peers.set(remoteId,pc);state.peerNames.set(remoteId,remoteName||"شرکت‌کننده");state.pendingCandidates.set(remoteId,[]);
   if(state.localStream)state.localStream.getTracks().forEach(track=>{try{const sender=pc.addTrack(track,state.localStream);if(track.kind==="video"&&sender.getParameters){const p=sender.getParameters();p.encodings=p.encodings&&p.encodings.length?p.encodings:[{}];p.encodings[0].maxBitrate=125000;p.encodings[0].maxFramerate=12;sender.setParameters(p).catch(()=>{});}}catch{}});
+  pc.remoteStream=new MediaStream();
   pc.ontrack=event=>{
-    const stream=event.streams&&event.streams[0]?event.streams[0]:new MediaStream([event.track]);
-    classroomSetTile(state,remoteId,state.peerNames.get(remoteId),stream,false);
+    if(event.track&&!pc.remoteStream.getTracks().some(t=>t.id===event.track.id))pc.remoteStream.addTrack(event.track);
+    classroomSetTile(state,remoteId,state.peerNames.get(remoteId),pc.remoteStream,false);
+    event.track.onunmute=()=>classroomSetTile(state,remoteId,state.peerNames.get(remoteId),pc.remoteStream,false);
+    event.track.onended=()=>classroomSetStatus(state,"یکی از رسانه‌های شرکت‌کننده قطع شد.");
   };
   pc.onicecandidate=event=>{if(event.candidate)classroomSendSignal(state,remoteId,"candidate",event.candidate.toJSON?event.candidate.toJSON():event.candidate);};
   pc.onconnectionstatechange=()=>{
-    if(pc.connectionState==="failed")classroomSetStatus(state,"اتصال مستقیم با یکی از شرکت‌کنندگان برقرار نشد؛ ممکن است شبکه به سرور واسط نیاز داشته باشد.");
+    if(pc.connectionState==="failed")classroomSetStatus(state,"اتصال رسانه‌ای ناموفق شد؛ شبکه ممکن است به مسیر واسط نیاز داشته باشد.");
     else if(pc.connectionState==="connected")classroomSetStatus(state,"اتصال زنده برقرار است.");
+  };
+  pc.oniceconnectionstatechange=()=>{
+    if(pc.iceConnectionState==="failed")classroomSetStatus(state,"مسیر مستقیم بین دو دستگاه پیدا نشد؛ این نسخه سرور واسط رسانه ندارد.");
+    else if(pc.iceConnectionState==="checking")classroomSetStatus(state,"در حال پیدا کردن مسیر ارتباط بین دو دستگاه…");
   };
   if(state.isHost){
     const channel=pc.createDataChannel("payvand-class-chat");classroomSetupChannel(state,remoteId,channel);
@@ -387,10 +394,19 @@ async function classroomEnter(area,classId,className,action){
     classroomSetTile(state,portalUser.id,state.isHost?"دبیر · شما":"شما",state.localStream,true);
     state.controlsNode.querySelectorAll("[data-media]").forEach(btn=>btn.addEventListener("click",()=>classroomToggleMedia(state,btn.dataset.media)));
     state.controlsNode.querySelector("[data-audio-unlock]")?.addEventListener("click",()=>classroomUnlockAudio(state));
-    studio.querySelector("#pvClassroomFullscreen")?.addEventListener("click",async()=>{
-      try{if(!document.fullscreenElement)await studio.requestFullscreen();else await document.exitFullscreen();}
-      catch{classroomSetStatus(state,"تمام‌صفحه در این مرورگر پشتیبانی نمی‌شود.");}
+    const fullscreenButton=studio.querySelector("#pvClassroomFullscreen");
+    fullscreenButton?.addEventListener("click",async()=>{
+      try{
+        if(studio.classList.contains("pv-fullscreen-fallback")){studio.classList.remove("pv-fullscreen-fallback");fullscreenButton.textContent="⛶ تمام‌صفحه";return;}
+        if(document.fullscreenElement){await document.exitFullscreen();return;}
+        if(studio.requestFullscreen){await studio.requestFullscreen();fullscreenButton.textContent="⤢ خروج از تمام‌صفحه";}
+        else{studio.classList.add("pv-fullscreen-fallback");fullscreenButton.textContent="⤢ خروج از تمام‌صفحه";}
+      }catch{
+        studio.classList.add("pv-fullscreen-fallback");fullscreenButton.textContent="⤢ خروج از تمام‌صفحه";
+      }
     });
+    document.addEventListener("fullscreenchange",()=>{if(fullscreenButton&&document.fullscreenElement!==studio&&!studio.classList.contains("pv-fullscreen-fallback"))fullscreenButton.textContent="⛶ تمام‌صفحه";});
+    studio.addEventListener("keydown",event=>{if(event.key==="Escape"&&studio.classList.contains("pv-fullscreen-fallback")){studio.classList.remove("pv-fullscreen-fallback");fullscreenButton.textContent="⛶ تمام‌صفحه";}});
     state.controlsNode.querySelector("[data-hand]")?.addEventListener("click",()=>classroomSendSignal(state,state.hostId,"hand",{name:portalUser?.fullName||"دانش‌آموز"}));
     studio.querySelector("#pvClassroomChatSend").addEventListener("click",()=>classroomSendChat(state));
     state.chatInput.addEventListener("keydown",event=>{if(event.key==="Enter")classroomSendChat(state)});
