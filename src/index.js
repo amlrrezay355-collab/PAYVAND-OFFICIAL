@@ -692,6 +692,29 @@ async function handleApi(request, env) {
 
 
 
+  // PERSONAL STUDY PLANNER: private per-student plan
+  if (path === "/api/platform/study-planner" && (method === "GET" || method === "PUT")) {
+    const me = await getUser(request, env);
+    if (!me) return json({success:false,message:"ابتدا وارد حساب شو."},401);
+    const rep=await env.DB.prepare("SELECT 1 AS ok FROM class_representatives WHERE user_id=? LIMIT 1").bind(me.id).first().catch(()=>null);
+    if (!["student","representative"].includes(String(me.role||"").toLowerCase()) && !rep) return json({success:false,message:"این بخش مخصوص دانش‌آموزان است."},403);
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_study_plans (user_id INTEGER PRIMARY KEY, plan_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+    if (method === "GET") {
+      const row=await env.DB.prepare("SELECT plan_json AS plan,updated_at AS updatedAt FROM student_study_plans WHERE user_id=?").bind(me.id).first();
+      let plan=null;try{plan=row?.plan?JSON.parse(row.plan):null}catch{}
+      return json({success:true,plan,updatedAt:row?.updatedAt||null});
+    }
+    let body;try{body=await request.json()}catch{return json({success:false,message:"اطلاعات برنامه معتبر نیست."},400)}
+    const preferences=body.preferences&&typeof body.preferences==="object"?body.preferences:{},days=Array.isArray(body.days)?body.days:[];
+    if(days.length!==7)return json({success:false,message:"برنامه باید برای هفت روز هفته تنظیم شود."},400);
+    const cleanDays=days.map(d=>({day:String(d?.day||"").slice(0,20),items:(Array.isArray(d?.items)?d.items:[]).slice(0,12).map(x=>({time:String(x?.time||"").slice(0,5),title:String(x?.title||"").trim().slice(0,100)})).filter(x=>x.title)}));
+    const cleanPreferences={start:String(preferences.start||"").slice(0,5),end:String(preferences.end||"").slice(0,5),schoolDays:String(preferences.schoolDays||"").slice(0,100),schoolHours:String(preferences.schoolHours||"").slice(0,100),gradesText:String(preferences.gradesText||"").slice(0,2000),about:String(preferences.about||"").slice(0,2000)};
+    const jsonText=JSON.stringify({preferences:cleanPreferences,days:cleanDays});
+    if(jsonText.length>20000)return json({success:false,message:"حجم برنامه بیش از حد مجاز است."},400);
+    await env.DB.prepare("INSERT INTO student_study_plans(user_id,plan_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET plan_json=excluded.plan_json,updated_at=CURRENT_TIMESTAMP").bind(me.id,jsonText).run();
+    return json({success:true,message:"برنامه ذخیره شد.",plan:{preferences:cleanPreferences,days:cleanDays}});
+  }
+
   // PROFILE: read own profile
   if (method === "GET" && path === "/api/profile") {
     const me = await getUser(request, env);
