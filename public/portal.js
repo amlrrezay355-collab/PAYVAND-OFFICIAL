@@ -414,10 +414,10 @@ function classroomRefreshControls(state){
     const kind=btn.dataset.media,allowed=classroomCanUse(state,kind==="audio"?"microphone":"camera");btn.disabled=!allowed;
     const track=state.localStream?.getTracks().find(t=>t.kind===kind);
     btn.classList.toggle("is-on",!!track?.enabled);
-    btn.textContent=(kind==="audio"?"میکروفون ":"دوربین ")+(track?.enabled?"روشن":"خاموش");
+    btn.textContent=(kind==="audio"?"میکروفون ":"دوربین ")+(track?.enabled?"روشن":"خاموش")+(allowed?"":" · اجازه دبیر لازم است");
   });
   const hand=state.controlsNode.querySelector("[data-hand]");
-  if(hand)hand.hidden=state.isHost||state.canSpeak;
+  if(hand)hand.hidden=state.isHost||state.isTeacher||state.isManager;
 }
 async function classroomToggleMedia(state,kind){
   const permission=kind==="audio"?"microphone":"camera";if(!classroomCanUse(state,permission)){classroomSetStatus(state,"برای فعال‌کردن "+(kind==="audio"?"میکروفون":"دوربین")+" باید دبیر اجازه بدهد.");return;}
@@ -536,6 +536,24 @@ function classroomSetupBoard(state){
   });
   classroomRefreshBoardTools(state);
 }
+async function classroomOpenMaterial(state,item){
+  try{
+    const detail=await request("classrooms/"+state.classId+"/materials?id="+item.id);
+    state.materialViewer.textContent="";
+    state.materialViewer.classList.add("is-open");
+    const toolbar=document.createElement("div");toolbar.className="pv-classroom-material-toolbar";
+    const title=document.createElement("b");title.textContent=item.fileName||"محتوای درس";
+    const close=document.createElement("button");close.type="button";close.textContent="بستن تخته";close.addEventListener("click",()=>{state.materialViewer.textContent="";state.materialViewer.classList.remove("is-open");});
+    toolbar.append(title,close);state.materialViewer.append(toolbar);
+    if(item.mimeType==="application/pdf"){
+      const frame=document.createElement("iframe");frame.src=detail.material.dataUrl+"#toolbar=1&navpanes=1&view=FitH";frame.title=item.fileName;frame.className="pv-classroom-material-frame";frame.setAttribute("allow","fullscreen");state.materialViewer.append(frame);
+    }else{
+      const image=document.createElement("img");image.src=detail.material.dataUrl;image.alt=item.fileName;image.className="pv-classroom-material-image";state.materialViewer.append(image);
+    }
+    state.materialViewer.scrollIntoView({behavior:"smooth",block:"nearest"});
+    classroomSetStatus(state,"محتوای درس روی تختهٔ نمایش باز شد.");
+  }catch(error){classroomSetStatus(state,error.message);}
+}
 async function classroomLoadMaterials(state){
   if(state.closed||state.materialsBusy||!classroomCanUse(state,"materials"))return;state.materialsBusy=true;
   try{
@@ -543,16 +561,7 @@ async function classroomLoadMaterials(state){
     state.materialsList.textContent="";
     for(const item of d.materials||[]){
       const btn=document.createElement("button");btn.type="button";btn.className="pv-classroom-material-link";btn.textContent=item.fileName;
-      btn.addEventListener("click",async()=>{
-        try{
-          const detail=await request("classrooms/"+state.classId+"/materials?id="+item.id);
-          state.materialViewer.textContent="";
-          const close=document.createElement("button");close.type="button";close.textContent="بستن فایل";close.addEventListener("click",()=>{state.materialViewer.textContent="";});
-          state.materialViewer.append(close);
-          if(item.mimeType==="application/pdf"){const frame=document.createElement("iframe");frame.src=detail.material.dataUrl;frame.title=item.fileName;frame.className="pv-classroom-material-frame";state.materialViewer.append(frame);}
-          else{const image=document.createElement("img");image.src=detail.material.dataUrl;image.alt=item.fileName;image.className="pv-classroom-material-image";state.materialViewer.append(image);}
-        }catch(error){classroomSetStatus(state,error.message);}
-      });
+      btn.addEventListener("click",()=>classroomOpenMaterial(state,item));
       state.materialsList.append(btn);
     }
   }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
@@ -563,7 +572,12 @@ async function classroomUploadMaterial(state,file){
   if(file.size>1024*1024){classroomSetStatus(state,"حجم فایل باید کمتر از ۱ مگابایت باشد.");return;}
   if(!["image/png","image/jpeg","image/webp","application/pdf"].includes(file.type)){classroomSetStatus(state,"فقط تصویر PNG/JPG/WEBP یا PDF قابل بارگذاری است.");return;}
   const reader=new FileReader();
-  reader.onload=async()=>{try{await request("classrooms/"+state.classId+"/materials","POST",{fileName:file.name,mimeType:file.type,dataUrl:String(reader.result)});classroomSetStatus(state,"فایل آموزشی برای کلاس بارگذاری شد.");await classroomLoadMaterials(state);}catch(error){classroomSetStatus(state,error.message);}};
+  reader.onload=async()=>{try{
+    const saved=await request("classrooms/"+state.classId+"/materials","POST",{fileName:file.name,mimeType:file.type,dataUrl:String(reader.result)});
+    classroomSetStatus(state,"فایل آموزشی بارگذاری شد؛ تختهٔ نمایش در حال بازشدن است.");
+    await classroomLoadMaterials(state);
+    await classroomOpenMaterial(state,{id:saved.id,fileName:saved.fileName||file.name,mimeType:saved.mimeType||file.type});
+  }catch(error){classroomSetStatus(state,error.message);}};
   reader.onerror=()=>classroomSetStatus(state,"خواندن فایل ناموفق بود.");
   reader.readAsDataURL(file);
 }
@@ -622,6 +636,61 @@ async function classroomSendChat(state){
   }catch(error){classroomSetStatus(state,"ارسال پیام انجام نشد: "+error.message);}
   finally{input.disabled=false;input.focus();}
 }
+function classroomMenuDialog(state,title,lines,withAudio){
+  const overlay=document.createElement("div");overlay.className="pv-classroom-menu-overlay";
+  const card=document.createElement("section");card.className="pv-classroom-menu-dialog";
+  const head=document.createElement("header");const heading=document.createElement("b");heading.textContent=title;
+  const close=document.createElement("button");close.type="button";close.textContent="×";close.setAttribute("aria-label","بستن");
+  close.addEventListener("click",()=>overlay.remove());head.append(heading,close);card.append(head);
+  const content=document.createElement("div");content.className="pv-classroom-menu-details";
+  lines.forEach(line=>{const p=document.createElement("p");p.textContent=line;content.append(p);});card.append(content);
+  if(withAudio){
+    const audio=document.createElement("button");audio.type="button";audio.className="pv-classroom-menu-action";audio.textContent="فعال‌سازی صدای کلاس";
+    audio.addEventListener("click",()=>classroomUnlockAudio(state));card.append(audio);
+    const devices=document.createElement("button");devices.type="button";devices.className="pv-classroom-menu-action";devices.textContent="بررسی دستگاه‌های صوتی";
+    devices.addEventListener("click",async()=>{
+      try{const all=await navigator.mediaDevices.enumerateDevices();const names=all.filter(x=>x.kind==="audioinput"||x.kind==="audiooutput").map(x=>(x.kind==="audioinput"?"میکروفون: ":"بلندگو: ")+(x.label||"دستگاه صوتی"));content.textContent="";(names.length?names:["دستگاه صوتی شناسایی نشد."]).forEach(line=>{const p=document.createElement("p");p.textContent=line;content.append(p);});}
+      catch{classroomSetStatus(state,"مرورگر اجازهٔ بررسی دستگاه‌ها را نداد.");}
+    });card.append(devices);
+  }
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  overlay.append(card);state.studio.append(overlay);
+}
+function classroomShowMenu(state){
+  const old=state.studio.querySelector(".pv-classroom-overflow-menu");
+  if(old){old.remove();return;}
+  const menu=document.createElement("div");menu.className="pv-classroom-overflow-menu";
+  [["user-info","User Info"],["connection-status","Connection Status"],["settings","Settings"],["exit","Exit"]].forEach(([action,label])=>{
+    const item=document.createElement("button");item.type="button";item.textContent=label;
+    item.addEventListener("click",async()=>{
+      menu.remove();
+      if(action==="user-info"){
+        classroomMenuDialog(state,"User Info",[
+          "نام: "+(portalUser?.fullName||"کاربر"),
+          "نام کاربری: "+(portalUser?.username||"—"),
+          "نقش: "+(labels[String(portalUser?.role||"").toLowerCase()]||portalUser?.role||"کاربر"),
+          "کلاس: "+state.className,
+          "شناسه کاربر: "+(portalUser?.id??"—")
+        ]);
+      }else if(action==="connection-status"){
+        const lines=["وضعیت اینترنت مرورگر: "+(navigator.onLine?"متصل":"قطع")];
+        if(!state.peers.size)lines.push("هنوز اتصال رسانه‌ای فعالی ثبت نشده است.");
+        for(const [id,pc] of state.peers)lines.push((state.peerNames.get(id)||"شرکت‌کننده")+" · اتصال: "+pc.connectionState+" · ICE: "+pc.iceConnectionState+" · سیگنال: "+pc.signalingState);
+        classroomMenuDialog(state,"Connection Status",lines);
+      }else if(action==="settings"){
+        classroomMenuDialog(state,"Settings",[
+          "صدای کلاس: از دکمهٔ فعال‌سازی صدا استفاده کن.",
+          "دوربین و میکروفون: دانش‌آموز فقط پس از اجازهٔ دبیر می‌تواند آن‌ها را روشن کند.",
+          "برای تغییر مجوزهای مرورگر، تنظیمات سایت را از نوار آدرس مرورگر باز کن."
+        ],true);
+      }else if(action==="exit"){
+        await classroomClose(true);await go("virtualClass");
+      }
+    });
+    menu.append(item);
+  });
+  state.studio.querySelector(".pv-classroom-session-head")?.append(menu);
+}
 async function classroomClose(sendServer){
   const state=activeClassroom;if(!state)return;
   activeClassroom=null;state.closed=true;
@@ -644,11 +713,11 @@ async function classroomEnter(area,classId,className,action){
       roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),restartTimers:new Map(),restartAttempts:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
       channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,videoTimer:null,chatCursor:0,chatBusy:false};
     activeClassroom=state;
-    studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
-      '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-audio-unlock>فعال‌سازی صدای کلاس</button><button type="button" data-hand '+(state.isHost||state.canSpeak?'hidden':'')+'>درخواست صحبت</button></div>'+
+    studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-menu-button" data-classroom-menu aria-label="منوی کلاس" title="منوی کلاس">⋮</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
+      '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-audio-unlock>فعال‌سازی صدای کلاس</button><button type="button" data-hand '+(state.isHost||state.isTeacher||state.isManager?'hidden':'')+'>✋ دست بلند کردن</button></div>'+
       '<div class="pv-classroom-request-tools"><b>درخواست از دبیر</b><button type="button" data-request-permission="help">کمک می‌خواهم</button><button type="button" data-request-permission="microphone">اجازه میکروفون</button><button type="button" data-request-permission="camera">اجازه دوربین</button><button type="button" data-request-permission="board">اجازه نوشتن روی تخته</button><button type="button" data-request-permission="materials">دسترسی به فایل درس</button></div>'+
       '<section class="pv-classroom-board"><header><b>تخته وایت‌برد کلاس</b><span>نوشتن و ترسیم هم‌زمان</span></header><div class="pv-classroom-board-tools"><button type="button" id="pvBoardDraw">قلم</button><button type="button" id="pvBoardText">نوشتن متن</button><button type="button" id="pvBoardClear">پاک‌کردن تخته</button></div><canvas id="pvClassroomBoard" aria-label="تخته وایت‌برد کلاس"></canvas></section>'+
-      '<section class="pv-classroom-materials"><header><b>فایل‌ها و محتوای درس</b><span>PDF و تصویر</span></header>'+((state.isTeacher||state.isManager)?'<label class="pv-classroom-upload">بارگذاری فایل درس یا تصویر<input type="file" id="pvClassroomUpload" accept="application/pdf,image/png,image/jpeg,image/webp"></label>':'')+'<div id="pvClassroomMaterialsList"></div><div id="pvClassroomMaterialViewer"></div></section>'+
+      '<section class="pv-classroom-materials"><header><b>تختهٔ نمایش و محتوای درس</b><span>PDF و تصویر · بازشدن خودکار پس از بارگذاری</span></header>'+((state.isTeacher||state.isManager)?'<label class="pv-classroom-upload">بارگذاری فایل درس یا تصویر<input type="file" id="pvClassroomUpload" accept="application/pdf,image/png,image/jpeg,image/webp"></label>':'')+'<div id="pvClassroomMaterialsList"></div><div id="pvClassroomMaterialViewer"></div></section>'+
       '<div class="pv-classroom-status" id="pvClassroomStatus">در حال برقراری ارتباط مستقیم…</div></main>'+
       '<aside class="pv-classroom-side"><section class="pv-classroom-panel pv-classroom-people-panel"><header><b>شرکت‌کنندگان</b><span id="pvClassroomCount">۰ / ۳۰</span></header><div id="pvClassroomPeople"></div><div id="pvClassroomRequests"></div></section><section class="pv-classroom-panel pv-classroom-chat-panel"><header><b>گفت‌وگوی کلاس</b><span>پیام‌های همین جلسه</span></header><div class="pv-classroom-chat-log" id="pvClassroomChatLog"></div><div class="pv-classroom-chat-compose"><input id="pvClassroomChatInput" maxlength="500" placeholder="پیام خود را بنویس…"><button type="button" id="pvClassroomChatSend">ارسال</button></div></section></aside></div>'
     state.videoGrid=studio.querySelector("#pvClassroomVideoGrid");state.statusNode=studio.querySelector("#pvClassroomStatus");
@@ -664,6 +733,7 @@ async function classroomEnter(area,classId,className,action){
     studio.querySelector("#pvClassroomUpload")?.addEventListener("change",event=>classroomUploadMaterial(state,event.target.files?.[0]));
     classroomSetupBoard(state);
     state.controlsNode.querySelector("[data-audio-unlock]")?.addEventListener("click",()=>classroomUnlockAudio(state));
+    studio.querySelector("[data-classroom-menu]")?.addEventListener("click",()=>classroomShowMenu(state));
     const fullscreenButton=studio.querySelector("#pvClassroomFullscreen");
     fullscreenButton?.addEventListener("click",async()=>{
       try{
@@ -677,7 +747,7 @@ async function classroomEnter(area,classId,className,action){
     });
     document.addEventListener("fullscreenchange",()=>{if(fullscreenButton&&document.fullscreenElement!==studio&&!studio.classList.contains("pv-fullscreen-fallback"))fullscreenButton.textContent="⛶ تمام‌صفحه";});
     studio.addEventListener("keydown",event=>{if(event.key==="Escape"&&studio.classList.contains("pv-fullscreen-fallback")){studio.classList.remove("pv-fullscreen-fallback");fullscreenButton.textContent="⛶ تمام‌صفحه";}});
-    state.controlsNode.querySelector("[data-hand]")?.addEventListener("click",()=>classroomSendSignal(state,state.hostId,"hand",{name:portalUser?.fullName||"دانش‌آموز"}));
+    state.controlsNode.querySelector("[data-hand]")?.addEventListener("click",()=>classroomRequestPermission(state,"microphone"));
     studio.querySelector("#pvClassroomChatSend").addEventListener("click",()=>classroomSendChat(state));
     state.chatInput.addEventListener("keydown",event=>{if(event.key==="Enter")classroomSendChat(state)});
     studio.querySelector("#pvClassroomExit").addEventListener("click",async()=>{
@@ -688,7 +758,7 @@ async function classroomEnter(area,classId,className,action){
     classroomRefreshControls(state);
     classroomSetStatus(state,state.localStream.getTracks().length?"برای فعال‌کردن رسانه از کنترل‌های پایین استفاده کن.":"وارد کلاس شدی؛ این دستگاه فعلاً رسانهٔ قابل‌دسترسی ندارد.");
     state.signalTimer=setInterval(()=>classroomProcessSignals(state),1100);
-    state.peopleTimer=setInterval(()=>{classroomSyncParticipants(state);classroomLoadPermissions(state);if(state.isHost)classroomLoadRequests(state);},3000);
+    state.peopleTimer=setInterval(()=>{classroomSyncParticipants(state);classroomLoadPermissions(state);if(state.isTeacher||state.isManager)classroomLoadRequests(state);},3000);
     await classroomLoadPermissions(state);await classroomLoadRequests(state);await classroomLoadBoard(state);await classroomLoadMaterials(state);
     state.boardTimer=setInterval(()=>classroomLoadBoard(state),1200);state.requestTimer=setInterval(()=>classroomLoadRequests(state),2500);state.materialsTimer=setInterval(()=>classroomLoadMaterials(state),5000);
     state.videoTimer=setInterval(()=>classroomCheckVideo(state),6000);
