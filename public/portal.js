@@ -35,6 +35,13 @@ function openTeacherNamesPopup(raw){
  search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();overlay.querySelectorAll(".pv-manage-row").forEach(row=>row.hidden=!!q&&!row.textContent.toLowerCase().includes(q));});
  overlay.addEventListener("click",e=>{if(e.target===overlay||e.target.closest("[data-manage-close]"))overlay.remove();});search.focus();
 }
+function openClassManagePopup(id,title){
+ const template=$p("manage-class-"+id);if(!template)return;const overlay=document.createElement("div");overlay.className="pv-manage-overlay";
+ overlay.innerHTML='<section class="pv-manage-dialog pv-manage-dialog-wide" role="dialog" aria-modal="true"><header><div><b>'+esc(title||"مدیریت کلاس")+'</b><small>برای پیدا کردن افراد، نام یا شناسه را جست‌وجو کن.</small></div><button type="button" data-manage-close aria-label="بستن">×</button></header><input class="pv-manage-search" type="search" placeholder="جست‌وجوی نام، نام کاربری یا شناسه..."><div class="pv-manage-dialog-body">'+template.innerHTML+'</div></section>';
+ const host=$p("portalWorkspace")||document.body;host.append(overlay);const search=overlay.querySelector(".pv-manage-search");
+ search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();overlay.querySelectorAll(".pv-manage-row").forEach(row=>row.hidden=!!q&&!row.textContent.toLowerCase().includes(q));overlay.querySelectorAll("select.pv-manage-select option").forEach(option=>{option.hidden=!!q&&!!option.value&&!option.textContent.toLowerCase().includes(q);});});
+ overlay.addEventListener("click",e=>{if(e.target===overlay||e.target.closest("[data-manage-close]"))overlay.remove();});search.focus();
+}
 function classTeacherButton(c){const names=classTeacherNames(c);return '<button type="button" class="btn secondary" data-show-teachers="'+esc(names.join("|||"))+'">'+(names.length?"مشاهده دبیران · "+names.length:"دبیر تعیین نشده")+'</button>';}
 const manager=()=>["admin","school_admin","creator","owner"].includes(String(portalUser?.role||"").toLowerCase());
 const teacher=()=>manager()||portalUser?.role==="teacher";
@@ -846,24 +853,23 @@ async function render(key){
     const d=await request("attendance");content+='<div class="portal-list">'+((d.records||[]).length?(d.records||[]).map(x=>'<article class="portal-card"><h3>'+esc(x.className)+' · '+esc(x.date)+'</h3><span class="portal-chip">'+esc(({present:"حاضر",absent:"غایب",late:"تأخیر",excused:"غیبت موجه"})[x.status]||x.status)+'</span><p>'+esc(x.note||"بدون توضیح")+'</p></article>').join(""):empty("هنوز سابقه حضور و غیابی برای حساب تو ثبت نشده است."))+'</div>';
    }
   }else if(key==="classMembers"){
-   if(!manager())throw Error("این بخش فقط برای مدیر و سازنده است.");
-   const d=await request("classes");portalClasses=d.classes||[];
-   title="مدیریت اعضای کلاس‌ها";desc="همه دانش‌آموزان فعال و دبیران را برای هر کلاس انتخاب و مدیریت کن.";
-   const cards=[];
-   for(const c of portalClasses){
-    const m=await request("classes/"+c.id+"/members"),members=m.members||[];
-    const studentMembers=members.filter(x=>["student","representative"].includes(String(x.role||"").toLowerCase()));
-    const assignedIds=new Set(studentMembers.map(x=>Number(x.id)));
-    const available=(m.availableStudents||[]).filter(x=>!assignedIds.has(Number(x.id)));
-    const teachers=m.availableTeachers||[];
-    cards.push('<article class="portal-card"><div class="portal-inline" style="justify-content:space-between"><div><h3>'+esc(c.name)+'</h3><p>'+members.length+' عضو ثبت‌شده</p></div><span class="portal-chip">کلاس رسمی</span></div>'+
-     '<div class="portal-form"><b>افزودن دانش‌آموز</b><div class="portal-inline"><select id="enroll-student-'+c.id+'" aria-label="انتخاب دانش‌آموز برای '+esc(c.name)+'"><option value="">انتخاب از فهرست همه دانش‌آموزان فعال</option>'+available.map(x=>'<option value="'+x.id+'">'+esc(x.fullName)+' · @'+esc(x.username)+' · #'+x.id+'</option>').join("")+'</select><button type="button" class="btn primary" data-enroll-class="'+c.id+'">افزودن به کلاس</button></div><small class="portal-muted">اگر دانش‌آموز عضو کلاس دیگری باشد، با افزودن به این کلاس به کلاس جدید منتقل می‌شود.</small></div>'+
-     '<div class="portal-form"><b>عضویت دبیران در این کلاس</b><div class="portal-inline"><select id="enroll-teacher-'+c.id+'" multiple size="5" style="min-width:220px">'+teachers.map(x=>'<option value="'+x.id+'" '+(x.isAssigned?"selected":"")+'>'+esc(x.fullName)+' · @'+esc(x.username)+'</option>').join("")+'</select><button type="button" class="btn secondary" data-set-teacher="'+c.id+'">ذخیره دبیران انتخاب‌شده</button></div><small class="portal-muted">برای انتخاب چند دبیر، Ctrl را نگه دار. دبیران انتخاب‌شده عضو این کلاس و گروه گفت‌وگوی آن می‌شوند.</small></div>'+
-     '<div class="portal-list" style="margin-top:12px"><b>دانش‌آموزان عضو کلاس</b>'+(studentMembers.length?studentMembers.map(x=>'<div class="portal-inline" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)"><span><b>'+esc(x.fullName)+'</b><small class="portal-muted"> · @'+esc(x.username)+' · '+esc(x.role==="representative"?"نماینده":"دانش‌آموز")+'</small></span><button type="button" class="btn secondary" data-unenroll-class="'+c.id+'" data-user-id="'+x.id+'">حذف از کلاس</button></div>').join(""):empty("هنوز دانش‌آموزی عضو این کلاس نیست."))+'</div>'+
-     '<div class="portal-list" style="margin-top:12px"><b>دبیران عضو کلاس</b>'+(teachers.filter(x=>x.isAssigned).length?teachers.filter(x=>x.isAssigned).map(x=>'<div class="portal-inline" style="padding:7px 0"><span>'+esc(x.fullName)+' · @'+esc(x.username)+'</span><span class="portal-chip">دبیر</span></div>').join(""):empty("هنوز دبیری برای این کلاس انتخاب نشده است."))+'</div></article>');
+    if(!manager())throw Error("این بخش فقط برای مدیر و سازنده است.");
+    const d=await request("classes");portalClasses=d.classes||[];
+    title="مدیریت اعضای کلاس‌ها";desc="هر کلاس را باز کن تا فهرست اعضا و دبیران را در پنجره جست‌وجو‌دار مدیریت کنی.";
+    const cards=[];
+    for(const c of portalClasses){
+     const m=await request("classes/"+c.id+"/members"),members=m.members||[];
+     const studentMembers=members.filter(x=>["student","representative"].includes(String(x.role||"").toLowerCase()));
+     const assignedIds=new Set(studentMembers.map(x=>Number(x.id))),available=(m.availableStudents||[]).filter(x=>!assignedIds.has(Number(x.id))),teachers=m.availableTeachers||[];
+     const inner='<div class="portal-form"><b>افزودن دانش‌آموز</b><div class="portal-inline"><select class="pv-manage-select" id="enroll-student-'+c.id+'"><option value="">انتخاب دانش‌آموز</option>'+available.map(x=>'<option value="'+x.id+'">'+esc(x.fullName)+' · @'+esc(x.username)+' · #'+x.id+'</option>').join("")+'</select><button type="button" class="btn primary" data-enroll-class="'+c.id+'">افزودن به کلاس</button></div></div>'+
+      '<div class="portal-form"><b>عضویت دبیران در این کلاس</b><div class="portal-inline"><select class="pv-manage-select" id="enroll-teacher-'+c.id+'" multiple size="6" style="min-width:220px">'+teachers.map(x=>'<option value="'+x.id+'" '+(x.isAssigned?"selected":"")+'>'+esc(x.fullName)+' · @'+esc(x.username)+'</option>').join("")+'</select><button type="button" class="btn secondary" data-set-teacher="'+c.id+'">ذخیره دبیران انتخاب‌شده</button></div></div>'+
+      '<div class="portal-list"><b>دانش‌آموزان عضو کلاس</b>'+(studentMembers.length?studentMembers.map(x=>'<div class="portal-inline pv-manage-row" style="justify-content:space-between;padding:9px 0"><span><b>'+esc(x.fullName)+'</b><small class="portal-muted"> · @'+esc(x.username)+' · '+esc(x.role==="representative"?"نماینده":"دانش‌آموز")+'</small></span><button type="button" class="btn secondary" data-unenroll-class="'+c.id+'" data-user-id="'+x.id+'">حذف از کلاس</button></div>').join(""):empty("هنوز دانش‌آموزی عضو این کلاس نیست."))+'</div>'+
+      '<div class="portal-list"><b>دبیران عضو کلاس</b>'+(teachers.filter(x=>x.isAssigned).length?teachers.filter(x=>x.isAssigned).map(x=>'<div class="portal-inline pv-manage-row"><span>'+esc(x.fullName)+' · @'+esc(x.username)+'</span><span class="portal-chip">دبیر</span></div>').join(""):empty("هنوز دبیری برای این کلاس انتخاب نشده است."))+'</div>';
+     cards.push('<article class="portal-card pv-manage-class-card"><div class="portal-inline" style="justify-content:space-between"><div><h3>'+esc(c.name)+'</h3><p>'+members.length+' عضو · '+teachers.filter(x=>x.isAssigned).length+' دبیر</p></div><span class="portal-chip">کلاس رسمی</span></div><div class="portal-actions"><button type="button" class="btn primary" data-open-class-manage="'+c.id+'" data-class-title="'+esc(c.name)+'">مدیریت اعضا و دبیران</button>'+classTeacherButton(c)+'</div><template id="manage-class-'+c.id+'">'+inner+'</template></article>');
+    }
+    content='<div class="portal-card"><h3>مدیریت اعضای کلاس‌ها</h3><p>جزئیات هر کلاس در پنجره جداگانه باز می‌شود و جست‌وجوی نام و شناسه در دسترس است.</p></div><div class="portal-list">'+(cards.join("")||empty("کلاسی برای مدیریت وجود ندارد."))+'</div>';
    }
-   content='<div class="portal-card"><h3>مدیریت اعضای کلاس‌ها</h3><p>فهرست دانش‌آموزان فعال، حتی اگر اکنون در کلاس دیگری باشند، قابل انتخاب است. می‌توانی چند دبیر را هم‌زمان برای هر کلاس تعیین کنی.</p></div><div class="portal-list">'+(cards.join("")||empty("کلاسی برای مدیریت وجود ندارد."))+'</div>';
-  }else if(key==="classes"){
+   else if(key==="classes"){
    const d=await request("classes");portalClasses=d.classes||[];
    title="کلاس‌ها";desc="شش کلاس رسمی پایه‌های هفتم، هشتم و نهم و تعیین نماینده هر کلاس";
    content="";
