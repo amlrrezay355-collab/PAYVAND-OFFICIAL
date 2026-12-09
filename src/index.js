@@ -1202,7 +1202,7 @@ async function handleApi(request, env) {
         if(!room)return json({success:false,message:"کلاس فعال نیست."},410);
         const active=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         if(!active)return json({success:false,message:"ابتدا وارد کلاس شو."},403);
-        const canView=access.canHost||!!(await env.DB.prepare("SELECT 1 FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND permission='materials' AND enabled=1").bind(room.id,me.id).first());
+        const canView=true;
         if(!canView)return json({success:false,message:"برای مشاهده فایل‌های درس باید دبیر دسترسی بدهد."},403);
         const id=Number(url.searchParams.get("id")||0);
         if(id){const item=await env.DB.prepare("SELECT id,file_name AS fileName,mime_type AS mimeType,data_url AS dataUrl FROM classroom_materials WHERE room_id=? AND id=?").bind(room.id,id).first();return item?json({success:true,material:item}):json({success:false,message:"فایل پیدا نشد."},404);}
