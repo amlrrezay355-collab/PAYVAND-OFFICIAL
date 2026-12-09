@@ -1737,8 +1737,9 @@ async function handleApi(request, env) {
       if(!isPlatformTeacher(me))return json({success:false,message:"فقط معلم یا مدیر می‌تواند منبع اضافه کند."},403);
       let b;try{b=await request.json()}catch{return json({success:false,message:"درخواست نامعتبر است."},400)}
       const title=String(b.title||"").trim(),description=String(b.description||"").trim(),category=String(b.category||"عمومی").trim(),resourceUrl=String(b.url||"").trim();
-      let parsed;try{parsed=new URL(resourceUrl)}catch{return json({success:false,message:"پیوند منبع معتبر نیست."},400)}
-      if(!["https:","http:"].includes(parsed.protocol)||title.length<2||title.length>140||description.length>1000)return json({success:false,message:"اطلاعات منبع معتبر نیست."},400);
+      const internal=resourceUrl.match(/^\\/api\\/platform\\/media\\/(\\d+)\\/download$/);
+      let validUrl=false;if(internal){const file=await env.DB.prepare("SELECT mime_type FROM school_media_files WHERE id=?").bind(Number(internal[1])).first();validUrl=String(file?.mime_type||"").toLowerCase()==="application/pdf";}else{try{const parsed=new URL(resourceUrl);validUrl=["https:","http:"].includes(parsed.protocol)}catch{validUrl=false}}
+      if(!validUrl||title.length<2||title.length>140||description.length>1000)return json({success:false,message:"لینک معتبر یا فایل PDF موجود انتخاب کن و اطلاعات منبع را بررسی کن."},400);
       const result=await env.DB.prepare("INSERT INTO digital_library(title,description,category,resource_url,created_by) VALUES(?,?,?,?,?)").bind(title,description,category,resourceUrl,me.id).run();
       return json({success:true,id:result.meta.last_row_id,message:"منبع به کتابخانه اضافه شد."},201);
     }
