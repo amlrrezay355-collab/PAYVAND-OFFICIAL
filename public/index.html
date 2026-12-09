@@ -906,7 +906,7 @@ function pinoSend(question){const q=String(question||"").trim();if(!q)return;pin
 document.addEventListener("DOMContentLoaded",()=>{const form=document.getElementById("pinoForm");form?.addEventListener("submit",e=>{e.preventDefault();const input=document.getElementById("pinoInput");pinoSend(input.value);input.value="";input.focus()});document.querySelectorAll("[data-pino-q]").forEach(b=>b.addEventListener("click",()=>pinoSend(b.dataset.pinoQ)));document.getElementById("pinoOverlay")?.addEventListener("click",e=>{if(e.target.id==="pinoOverlay")closePino()})});
 
 function showHelp(){if(window.payvandPortal?.go){window.payvandPortal.go("support");return;}alert("برای استفاده از پشتیبانی، ابتدا وارد حساب کاربری شو.");}
-function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری. بخش‌های فعال شامل حساب کاربری، پیام‌رسان، کلاس‌ها، گروه‌ها، تکالیف، آزمون‌ها، برنامه هفتگی و کتابخانه است.");
+function showAbout(){alert("پیوند؛ فضای یکپارچه ارتباط و یادگیری.\n\nبخش‌های فعال شامل حساب کاربری، پیام‌رسان، کلاس‌ها، گروه‌ها، تکالیف، آزمون‌ها، برنامه هفتگی و کتابخانه است.\n\nایده‌پردازی و ساخت پیوند: امیررضا یوسفی، دانش‌آموز پایه هشتم.");
 }
 function closeProfilePanels(){$("profileOverlay").classList.remove("show")}
 function setProfileAvatar(data){
