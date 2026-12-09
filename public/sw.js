@@ -1,5 +1,5 @@
-const CACHE_NAME="payvand-shell-v43";
-const SHELL=["/","/offline.html","/portal.css?v=19","/portal.js?v=74","/manifest.webmanifest","/icon.svg","/images/feature-messenger.svg","/images/feature-classroom.svg","/images/feature-assignments.svg","/images/feature-timetable.svg","/images/feature-library.svg","/images/feature-progress.svg"];
+const CACHE_NAME="payvand-shell-v44";
+const SHELL=["/","/offline.html","/portal.css?v=19","/portal.js?v=75","/manifest.webmanifest","/icon.svg","/images/feature-messenger.svg","/images/feature-classroom.svg","/images/feature-assignments.svg","/images/feature-timetable.svg","/images/feature-library.svg","/images/feature-progress.svg"];
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener("activate",event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE_NAME).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener("fetch",event=>{
