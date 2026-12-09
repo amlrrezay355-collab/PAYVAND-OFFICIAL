@@ -909,8 +909,8 @@ function pinoFindRoute(question){
  const q=pinoNormalize(question),role=String(pinoRole()).toLowerCase();
  const routes=[
   {key:"home",label:"خانه",aliases:["خانه","صفحه اصلی","صفحه اول","برگرد به خانه"]},
-  {key:"messages",label:"پیام‌رسان",aliases:["پیام رسان","پیام ها","چت","گفتگو","گفت و گو","مخاطب","گروه","کانال","همکلاسی ها"]},
-  {key:"virtualClass",label:"کلاس مجازی",aliases:["کلاس مجازی","کلاس آنلاین","اتاق کلاس","اسکار روم","ویدیو کلاس","دوربین کلاس","میکروفون کلاس"]},
+  {key:"messages",label:"پیام‌رسان",aliases:["پیام رسان","پیام ها","چت","گفتگو","گفت و گو","مخاطب","گروه","کانال","همکلاسی ها","کلاس های من","کلاس ها","کلاسام"]},
+  {key:"virtualClass",label:"کلاس مجازی",aliases:["کلاس مجازی","کلاس آنلاین","اتاق کلاس","اسکار روم","ویدیو کلاس","دوربین کلاس","میکروفون کلاس","دوربین","میکروفون","صدای کلاس","تصویر کلاس"]},
   {key:"announcements",label:"اطلاعیه‌ها",aliases:["اطلاعیه","اعلان","خبر مدرسه","پیام مدرسه"]},
   {key:"dailyTasks",label:"تکلیف روزانه",aliases:["تکلیف روزانه","تکالیف","تکلیف","مشق","تمرین درسی"]},
   {key:"quizzes",label:"آزمون‌ها",aliases:["آزمون","امتحان","سوالات آزمون","نتیجه آزمون"]},
@@ -946,7 +946,7 @@ function pinoFindRoute(question){
  const isDefinitionQuestion=/(چیست|چیه|یعنی چه|چه کاربردی|چطور کار میکند|چطوری کار میکند)/.test(q);
  if(!hasNavigationWords&&!hasProblemWords&&!isDefinitionQuestion&&q.length>24)return null;
  if(isDefinitionQuestion&&!hasNavigationWords&&!hasProblemWords)return null;
- return {route:best};
+ const tab=best.key==="messages"?(q.includes("گروه")?"groups":q.includes("کانال")?"channels":q.includes("مخاطب")?"contacts":q.includes("کلاس")?"classes":null):null;\n return {route:{...best,tab}};
 }
 async function pinoSend(question){
  const q=String(question||"").trim();if(!q)return;
