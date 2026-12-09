@@ -694,3 +694,15 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-manage-dialog-body .portal-form,.pv-manage-dialog-body .portal-list{margin:12px 0}
 .pv-manage-dialog-body select{max-width:100%;min-width:0}
 @media(max-width:560px){.pv-manage-overlay{padding:8px;align-items:flex-end}.pv-manage-dialog{max-height:88vh;border-radius:20px 20px 12px 12px;padding:14px}.pv-manage-row{align-items:flex-start;flex-direction:column}.pv-manage-dialog-body .portal-inline{flex-wrap:wrap}}
+
+
+/* Compact name-only management lists and search */
+.pv-admin-search-wrap{display:flex;flex-direction:column;gap:7px;margin:14px 0;color:var(--pv-muted,#71829a);font-size:13px;font-weight:700}
+.pv-admin-search-wrap input{width:100%;min-height:46px;padding:11px 14px;border:1px solid var(--pv-line,#dce6f1);border-radius:13px;background:var(--pv-surface,#fff);color:var(--pv-ink,#20364f);font:inherit;outline:none}
+.pv-admin-search-wrap input:focus{border-color:#4388df;box-shadow:0 0 0 3px #4388df20}
+.pv-manage-name-card{padding:0!important;overflow:hidden}
+.pv-manage-name-button{display:flex;width:100%;min-height:62px;align-items:center;justify-content:space-between;padding:16px 18px;border:0;background:transparent;color:var(--pv-ink,#20364f);font:inherit;font-weight:800;text-align:right;cursor:pointer}
+.pv-manage-name-button:after{content:"‹";font-size:25px;color:var(--pv-muted,#71829a);line-height:1}
+.pv-manage-name-button:hover{background:var(--pv-panel,#f5f8fc)}
+.pv-user-manage-detail{display:block}
+.pv-manage-name-card[hidden]{display:none!important}
