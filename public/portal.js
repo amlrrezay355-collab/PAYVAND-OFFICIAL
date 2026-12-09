@@ -153,7 +153,7 @@ async function mountMessengerHub(){
   }
   if(kind==="all"||kind==="groups")data.groups.forEach(x=>row(x.title,(x.memberCount||0)+" عضو · گروه","group",x,"گ"));
   if(kind==="all"||kind==="channels")data.channels.forEach(x=>row(x.title,(x.memberCount||0)+" دنبال‌کننده · کانال","channel",x,"ک"));
-  if(kind==="all"||kind==="classes")data.classes.forEach(x=>row(x.name,"کلاس آموزشی · "+(x.teacherName||"پیوند"),"class",x,"ص"));
+  if(kind==="all"||kind==="classes")data.classes.forEach(x=>row(x.name,"کلاس آموزشی · مشاهده دبیران در بخش کلاس‌ها","class",x,"ص"));
   if(!list.children.length)list.innerHTML='<div class="empty-state">در این بخش هنوز موردی وجود ندارد.</div>';
  }
  await renderKind(tabs.querySelector("button.active")?.dataset.kind||"all");
