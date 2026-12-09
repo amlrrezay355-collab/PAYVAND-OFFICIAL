@@ -946,7 +946,8 @@ function pinoFindRoute(question){
  const isDefinitionQuestion=/(چیست|چیه|یعنی چه|چه کاربردی|چطور کار میکند|چطوری کار میکند)/.test(q);
  if(!hasNavigationWords&&!hasProblemWords&&!isDefinitionQuestion&&q.length>24)return null;
  if(isDefinitionQuestion&&!hasNavigationWords&&!hasProblemWords)return null;
- const tab=best.key==="messages"?(q.includes("گروه")?"groups":q.includes("کانال")?"channels":q.includes("مخاطب")?"contacts":q.includes("کلاس")?"classes":null):null;\n return {route:{...best,tab}};
+ const tab=best.key==="messages"?(q.includes("گروه")?"groups":q.includes("کانال")?"channels":q.includes("مخاطب")?"contacts":q.includes("کلاس")?"classes":null):null;
+ return {route:{...best,tab}};
 }
 async function pinoSend(question){
  const q=String(question||"").trim();if(!q)return;
@@ -957,7 +958,7 @@ async function pinoSend(question){
   const route=intent.route;
   if(!window.payvandPortal?.go){pinoAdd("برای باز کردن بخش‌ها ابتدا وارد حساب کاربری پیوند شو.","bot");return;}
   pinoAdd("متوجه شدم 🌱 دارم تو را به بخش «"+route.label+"» می‌برم...","bot");
-  try{await window.payvandPortal.go(route.key);if(route.key==="messages"&&route.tab){document.querySelector("#pvMessengerTabs [data-kind=\\""+route.tab+"\\"]")?.click();}}
+  try{await window.payvandPortal.go(route.key);if(route.key==="messages"&&route.tab){document.querySelector('#pvMessengerTabs [data-kind="'+route.tab+'"]')?.click();}}
   catch(error){pinoAdd("باز کردن این بخش انجام نشد. "+(error?.message||"لطفاً دوباره تلاش کن."),"bot");}
   return;
  }
