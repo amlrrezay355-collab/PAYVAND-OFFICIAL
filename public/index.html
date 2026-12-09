@@ -957,7 +957,7 @@ async function pinoSend(question){
   const route=intent.route;
   if(!window.payvandPortal?.go){pinoAdd("برای باز کردن بخش‌ها ابتدا وارد حساب کاربری پیوند شو.","bot");return;}
   pinoAdd("متوجه شدم 🌱 دارم تو را به بخش «"+route.label+"» می‌برم...","bot");
-  try{await window.payvandPortal.go(route.key);}
+  try{await window.payvandPortal.go(route.key);if(route.key==="messages"&&route.tab){document.querySelector("#pvMessengerTabs [data-kind=\\""+route.tab+"\\"]")?.click();}}
   catch(error){pinoAdd("باز کردن این بخش انجام نشد. "+(error?.message||"لطفاً دوباره تلاش کن."),"bot");}
   return;
  }
