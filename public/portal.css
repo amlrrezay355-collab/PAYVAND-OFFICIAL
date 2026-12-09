@@ -654,3 +654,24 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-person .pv-classroom-person-meta{flex-basis:100px}
 .pv-classroom-person .pv-classroom-permission{flex:0 0 auto}
 @media(max-width:600px){.pv-classroom-person{gap:5px}.pv-classroom-person .pv-classroom-permission{padding:6px;font-size:9px}.pv-classroom-head-actions>button{min-width:0;padding:7px 5px;font-size:9px}}
+
+/* Classroom overflow menu and lesson presentation */
+.pv-classroom-session-head{position:relative}
+.pv-classroom-menu-button{width:38px;min-width:38px!important;height:36px;padding:0!important;font-size:23px!important;line-height:1}
+.pv-classroom-overflow-menu{position:absolute;z-index:30;top:58px;left:14px;display:grid;min-width:205px;padding:7px;border:1px solid #ffffff24;border-radius:13px;background:#1a304a;box-shadow:0 15px 40px #0006}
+.pv-classroom-overflow-menu button{padding:11px 12px;border:0;border-radius:8px;background:transparent;color:#f2f7ff;text-align:left;font:inherit;font-size:12px;cursor:pointer}
+.pv-classroom-overflow-menu button:hover{background:#ffffff16}
+.pv-classroom-menu-overlay{position:fixed;inset:0;z-index:2147483200;display:grid;place-items:center;padding:18px;background:#071323a8}
+.pv-classroom-menu-dialog{width:min(440px,100%);max-height:80vh;overflow:auto;padding:17px;border:1px solid #ffffff20;border-radius:17px;background:#172b44;color:#f2f7ff;box-shadow:0 24px 70px #0007}
+.pv-classroom-menu-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid #ffffff18}
+.pv-classroom-menu-dialog>header b{font-size:14px}
+.pv-classroom-menu-dialog>header button{width:30px;height:30px;border:0;border-radius:8px;background:#ffffff16;color:#fff;font-size:20px;cursor:pointer}
+.pv-classroom-menu-details{padding:8px 0}
+.pv-classroom-menu-details p{margin:8px 0;color:#d4e2f2;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.pv-classroom-menu-action{width:100%;margin-top:7px;padding:10px;border:1px solid #ffffff20;border-radius:9px;background:#294b70;color:#fff;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+#pvClassroomMaterialViewer.is-open{margin-top:12px;padding:10px;border:1px solid #8bb9e8;border-radius:12px;background:#0d1b2d}
+.pv-classroom-material-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;color:#eaf4ff}
+.pv-classroom-material-toolbar b{font-size:11px;overflow-wrap:anywhere}
+.pv-classroom-material-toolbar button{flex:none;padding:7px 10px;border:1px solid #ffffff24;border-radius:8px;background:#284967;color:#fff;font:inherit;font-size:10px;cursor:pointer}
+.pv-classroom-material-frame{height:min(76vh,820px);min-height:440px;margin-top:0}
+@media(max-width:600px){.pv-classroom-overflow-menu{left:8px;top:52px;min-width:185px}.pv-classroom-menu-dialog{padding:14px}.pv-classroom-material-frame{height:68vh;min-height:380px}.pv-classroom-menu-button{flex:0 0 36px!important}}
