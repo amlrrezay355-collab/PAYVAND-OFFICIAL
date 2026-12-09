@@ -941,9 +941,9 @@ function pinoFindRoute(question){
   studyPlanner:role==="student"||role==="representative"
  });
  if(Object.prototype.hasOwnProperty.call(allowed,best.key)&&!allowed[best.key])return {blocked:true,route:best};
- const hasNavigationWords=/(برو|برم|بریم|ببر|ببرم|باز کن|بازش کن|نشون بده|نمایش بده|وارد شو|وارد بشم|پیدا کنم|کجا|میخوام برم|می خواهم بروم|دسترسی به|برو به)/.test(q);
- const hasProblemWords=/(مشکل|خطا|باز نمیشه|کار نمیکنه|خرابه|وصل نمیشه|پیدا نمیکنم)/.test(q);
- const isDefinitionQuestion=/(چیست|چیه|یعنی چه|چه کاربردی|چطور کار میکند|چطوری کار میکند)/.test(q);
+ const hasNavigationWords=/(برو|برم|بریم|ببر|ببرم|باز کن|بازش کن|نشون بده|نمایش بده|مشاهده|ببین|دیدن|وارد شو|وارد بشم|پیدا کنم|کجا|میخوام برم|می خواهم بروم|دسترسی به|برو به)/.test(q);
+ const hasProblemWords=/(مشکل|خطا|ارور|باز نمیشه|کار نمیکنه|خرابه|وصل نمیشه|پیدا نمیکنم|قطع شده|نمیاد بالا|هنگ کرده)/.test(q);
+ const isDefinitionQuestion=/(چیست|چیه|یعنی چه|چه کاربردی|چطور کار میکند|چطور کار می کند|چطوری کار میکند|چطوری کار می کند)/.test(q);
  if(!hasNavigationWords&&!hasProblemWords&&!isDefinitionQuestion&&q.length>24)return null;
  if(isDefinitionQuestion&&!hasNavigationWords&&!hasProblemWords)return null;
  const tab=best.key==="messages"?(q.includes("گروه")?"groups":q.includes("کانال")?"channels":q.includes("مخاطب")?"contacts":q.includes("کلاس")?"classes":null):null;
