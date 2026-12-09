@@ -902,7 +902,72 @@ if(/معلم|دبیر|چند کلاس/.test(q))return role==="teacher"?"کلاس
 if(/همه امکانات|امکانات برنامه|چه بخش|بخش های برنامه/.test(q))return "پیوند بخش‌های خانه، پیام‌رسان، کلاس مجازی، اطلاعیه‌ها، تکلیف روزانه، تکالیف، آزمون‌ها، برنامه هفتگی، کتابخانه، حساب کاربری و پشتیبانی را دارد. ابزارهای تکمیلی مانند حضور و غیاب، عضویت کلاس‌ها، پنل مدیریت و برنامه‌ریز هوشمند بسته به نقش حساب نمایش داده می‌شوند.";
 if(/پشتیبانی|مشکل|خطا|کار نمی.?کند|باز نمی.?شود/.test(q))return "برای ثبت مشکل، منوی سه‌نقطه را باز کن و «پشتیبانی» را انتخاب کن؛ موضوع و شرح مشکل را بنویس تا در مرکز پشتیبانی بررسی شود.";
 return support}
-function pinoSend(question){const q=String(question||"").trim();if(!q)return;pinoAdd(q,"user");pinoAdd(pinoAnswer(q),"bot")}
+function pinoNormalize(value){
+ return String(value||"").toLowerCase().replace(/[يى]/g,"ی").replace(/ك/g,"ک").replace(/ۀ/g,"ه").replace(/[\u064B-\u065F\u0670]/g,"").replace(/[‌ـ]/g," ").replace(/[؟?!.،,؛;:()\[\]{}"'«»]/g," ").replace(/\s+/g," ").trim();
+}
+function pinoFindRoute(question){
+ const q=pinoNormalize(question),role=String(pinoRole()).toLowerCase();
+ const routes=[
+  {key:"home",label:"خانه",aliases:["خانه","صفحه اصلی","صفحه اول","برگرد به خانه"]},
+  {key:"messages",label:"پیام‌رسان",aliases:["پیام رسان","پیام ها","چت","گفتگو","گفت و گو","مخاطب","گروه","کانال","همکلاسی ها"]},
+  {key:"virtualClass",label:"کلاس مجازی",aliases:["کلاس مجازی","کلاس آنلاین","اتاق کلاس","اسکار روم","ویدیو کلاس","دوربین کلاس","میکروفون کلاس"]},
+  {key:"announcements",label:"اطلاعیه‌ها",aliases:["اطلاعیه","اعلان","خبر مدرسه","پیام مدرسه"]},
+  {key:"dailyTasks",label:"تکلیف روزانه",aliases:["تکلیف روزانه","تکالیف","تکلیف","مشق","تمرین درسی"]},
+  {key:"quizzes",label:"آزمون‌ها",aliases:["آزمون","امتحان","سوالات آزمون","نتیجه آزمون"]},
+  {key:"timetable",label:"برنامه هفتگی",aliases:["برنامه هفتگی","برنامه فردا","برنامه کلاس","جدول زمانی","زنگ های فردا"]},
+  {key:"studyPlanner",label:"برنامه‌ریز هوشمند",aliases:["برنامه ریز","برنامه ریزی درسی","همراه درس","برنامه مطالعه","برنامه درس خواندن"]},
+  {key:"library",label:"کتابخانه",aliases:["کتابخانه","کتاب درسی","جزوه","پی دی اف","pdf","منابع درسی"]},
+  {key:"profile",label:"حساب کاربری",aliases:["حساب کاربری","پروفایل","اطلاعات حساب","عکس پروفایل","شناسه من"]},
+  {key:"attendance",label:"حضور و غیاب",aliases:["حضور و غیاب","حضورغیاب","ثبت حضور","غیبت دانش آموز"]},
+  {key:"classMembers",label:"عضویت دانش‌آموزان",aliases:["عضویت دانش آموز","اعضای کلاس","مدیریت اعضا","افزودن دانش آموز","حذف دانش آموز از کلاس"]},
+  {key:"admin",label:"مدیریت",aliases:["مدیریت کاربران","مدیریت کاربر","پنل مدیریت","مدیریت نقش ها"]},
+  {key:"creator",label:"پنل سازنده",aliases:["پنل سازنده","پنل سازندگان","امکانات سازنده"]},
+  {key:"support",label:"پشتیبانی",aliases:["پشتیبانی","مرکز پشتیبانی","درخواست پشتیبانی"]}
+ ];
+ let best=null,bestScore=0;
+ for(const route of routes){
+  let score=0;
+  for(const alias of route.aliases){const a=pinoNormalize(alias);if(q===a)score=Math.max(score,100+a.length);else if(q.includes(a))score=Math.max(score,50+a.length);}
+  if(score>bestScore){best=route;bestScore=score;}
+ }
+ if(!best)return null;
+ const managers=["admin","school_admin","creator","owner"].includes(role);
+ const allowed=({
+  attendance:role==="teacher"||managers,
+  classMembers:managers,
+  admin:managers,
+  creator:role==="creator"||role==="owner",
+  support:role==="creator"||role==="owner",
+  studyPlanner:role==="student"||role==="representative"
+ });
+ if(Object.prototype.hasOwnProperty.call(allowed,best.key)&&!allowed[best.key])return {blocked:true,route:best};
+ const hasNavigationWords=/(برو|برم|بریم|ببر|ببرم|باز کن|بازش کن|نشون بده|نمایش بده|وارد شو|وارد بشم|پیدا کنم|کجا|میخوام برم|می خواهم بروم|دسترسی به|برو به)/.test(q);
+ const hasProblemWords=/(مشکل|خطا|باز نمیشه|کار نمیکنه|خرابه|وصل نمیشه|پیدا نمیکنم)/.test(q);
+ const isDefinitionQuestion=/(چیست|چیه|یعنی چه|چه کاربردی|چطور کار میکند|چطوری کار میکند)/.test(q);
+ if(!hasNavigationWords&&!hasProblemWords&&!isDefinitionQuestion&&q.length>24)return null;
+ if(isDefinitionQuestion&&!hasNavigationWords&&!hasProblemWords)return null;
+ return {route:best};
+}
+async function pinoSend(question){
+ const q=String(question||"").trim();if(!q)return;
+ pinoAdd(q,"user");
+ const intent=pinoFindRoute(q);
+ if(intent?.blocked){pinoAdd("این بخش برای نقش فعلی حساب تو مجاز نیست؛ پینو نمی‌تواند تو را به آن بخش ببرد. می‌توانم بخش‌های مجاز نقش خودت را باز کنم.","bot");return;}
+ if(intent?.route){
+  const route=intent.route;
+  if(!window.payvandPortal?.go){pinoAdd("برای باز کردن بخش‌ها ابتدا وارد حساب کاربری پیوند شو.","bot");return;}
+  pinoAdd("متوجه شدم 🌱 دارم تو را به بخش «"+route.label+"» می‌برم...","bot");
+  try{await window.payvandPortal.go(route.key);}
+  catch(error){pinoAdd("باز کردن این بخش انجام نشد. "+(error?.message||"لطفاً دوباره تلاش کن."),"bot");}
+  return;
+ }
+ const normalized=pinoNormalize(q);
+ if(/مشکل|خطا|خراب|کار نمیکنه|باز نمیشه|وصل نمیشه/.test(normalized)){
+  pinoAdd("حتماً کمکت می‌کنم. مشکل مربوط به کدام بخش است؟ مثلاً پیام‌رسان، کلاس مجازی، تکلیف، آزمون، کتابخانه یا حساب کاربری؟ اسم بخش یا شرح کوتاه مشکل را بنویس تا همان‌جا راهنمایی‌ات کنم.","bot");
+  return;
+ }
+ pinoAdd(pinoAnswer(q),"bot");
+}
 document.addEventListener("DOMContentLoaded",()=>{const form=document.getElementById("pinoForm");form?.addEventListener("submit",e=>{e.preventDefault();const input=document.getElementById("pinoInput");pinoSend(input.value);input.value="";input.focus()});document.querySelectorAll("[data-pino-q]").forEach(b=>b.addEventListener("click",()=>pinoSend(b.dataset.pinoQ)));document.getElementById("pinoOverlay")?.addEventListener("click",e=>{if(e.target.id==="pinoOverlay")closePino()})});
 
 function showHelp(){if(window.payvandPortal?.go){window.payvandPortal.go("support");return;}alert("برای استفاده از پشتیبانی، ابتدا وارد حساب کاربری شو.");}
@@ -1070,6 +1135,6 @@ function startNotificationPolling(){
 
 restoreSession();
 </script>
-  <div class="pino-overlay" id="pinoOverlay" role="dialog" aria-modal="true" aria-label="راهنمای هوشمند پینو"><section class="pino-box"><header class="pino-head"><div class="pino-avatar">✦</div><div class="pino-head-main"><b>پینو · راهنمای پیوند</b><small id="pinoRoleCaption">همراه راهنمای تو در پیوند</small></div><button class="pino-close" type="button" onclick="closePino()" aria-label="بستن">×</button></header><div class="pino-messages" id="pinoMessages" aria-live="polite"></div><div class="pino-quick"><button type="button" data-pino-q="چطور از پیام‌رسان استفاده کنم؟">پیام‌رسان</button><button type="button" data-pino-q="کلاس مجازی چطور کار می‌کند؟">کلاس مجازی</button><button type="button" data-pino-q="امکانات نقش من چیست؟">امکانات نقش من</button><button type="button" data-pino-q="چطور تکلیف یا آزمون را ببینم؟">تکلیف و آزمون</button></div><form class="pino-compose" id="pinoForm"><input id="pinoInput" maxlength="600" autocomplete="off" placeholder="سؤالت را اینجا بنویس..." aria-label="سؤال از پینو"><button type="submit">ارسال</button></form><div class="pino-foot">اگر پینو مطمئن نباشد، تو را به پشتیبانی راهنمایی می‌کند.</div></section></div><script src="/portal.js?v=77"></script>
+  <div class="pino-overlay" id="pinoOverlay" role="dialog" aria-modal="true" aria-label="راهنمای هوشمند پینو"><section class="pino-box"><header class="pino-head"><div class="pino-avatar">✦</div><div class="pino-head-main"><b>پینو · راهنمای پیوند</b><small id="pinoRoleCaption">همراه راهنمای تو در پیوند</small></div><button class="pino-close" type="button" onclick="closePino()" aria-label="بستن">×</button></header><div class="pino-messages" id="pinoMessages" aria-live="polite"></div><div class="pino-quick"><button type="button" data-pino-q="چطور از پیام‌رسان استفاده کنم؟">پیام‌رسان</button><button type="button" data-pino-q="کلاس مجازی چطور کار می‌کند؟">کلاس مجازی</button><button type="button" data-pino-q="امکانات نقش من چیست؟">امکانات نقش من</button><button type="button" data-pino-q="چطور تکلیف یا آزمون را ببینم؟">تکلیف و آزمون</button></div><form class="pino-compose" id="pinoForm"><input id="pinoInput" maxlength="600" autocomplete="off" placeholder="سؤالت را اینجا بنویس..." aria-label="سؤال از پینو"><button type="submit">ارسال</button></form><div class="pino-foot">اگر پینو مطمئن نباشد، تو را به پشتیبانی راهنمایی می‌کند.</div></section></div><script src="/portal.js?v=78"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>\n</body>
 </html>
