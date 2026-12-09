@@ -675,3 +675,22 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-classroom-material-toolbar button{flex:none;padding:7px 10px;border:1px solid #ffffff24;border-radius:8px;background:#284967;color:#fff;font:inherit;font-size:10px;cursor:pointer}
 .pv-classroom-material-frame{height:min(76vh,820px);min-height:440px;margin-top:0}
 @media(max-width:600px){.pv-classroom-overflow-menu{left:8px;top:52px;min-width:185px}.pv-classroom-menu-dialog{padding:14px}.pv-classroom-material-frame{height:68vh;min-height:380px}.pv-classroom-menu-button{flex:0 0 36px!important}}
+
+
+/* Searchable teacher and class-management dialogs */
+.pv-manage-overlay{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(12,25,43,.58);backdrop-filter:blur(5px)}
+.pv-manage-dialog{width:min(520px,100%);max-height:min(82vh,760px);display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--pv-line,#dce6f1);border-radius:20px;background:var(--pv-surface,#fff);color:var(--pv-ink,#20364f);box-shadow:0 24px 80px #081a3038;overflow:hidden}
+.pv-manage-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pv-manage-dialog header b,.pv-manage-dialog header small{display:block}.pv-manage-dialog header small{margin-top:5px;color:var(--pv-muted,#71829a);font-size:11px}
+.pv-manage-dialog header button{width:38px;height:38px;flex:none;border:0;border-radius:12px;background:var(--pv-panel,#f1f5f9);color:inherit;font-size:24px;cursor:pointer}
+.pv-manage-search{width:100%;min-height:44px;padding:10px 13px;border:1px solid var(--pv-line,#dce6f1);border-radius:12px;background:var(--pv-panel,#f8fafc);color:inherit;font:inherit;outline:none}
+.pv-manage-search:focus{border-color:#4388df;box-shadow:0 0 0 3px #4388df20}
+.pv-manage-results,.pv-manage-dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+.pv-manage-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 4px;border-bottom:1px solid var(--pv-line,#e7edf4)}
+.pv-manage-row span{color:var(--pv-muted,#71829a);font-size:11px}
+.pv-manage-row[hidden]{display:none!important}
+.pv-teacher-list-btn{white-space:nowrap}
+.pv-classroom-teacher-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px;color:var(--pv-muted,#71829a);font-size:12px}
+.pv-manage-dialog-body .portal-form,.pv-manage-dialog-body .portal-list{margin:12px 0}
+.pv-manage-dialog-body select{max-width:100%;min-width:0}
+@media(max-width:560px){.pv-manage-overlay{padding:8px;align-items:flex-end}.pv-manage-dialog{max-height:88vh;border-radius:20px 20px 12px 12px;padding:14px}.pv-manage-row{align-items:flex-start;flex-direction:column}.pv-manage-dialog-body .portal-inline{flex-wrap:wrap}}
