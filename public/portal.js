@@ -373,7 +373,7 @@ function classroomRenderParticipants(state){
         catch(error){classroomSetStatus(state,error.message)}finally{permit.disabled=false;}
       });
       row.append(permit);
-      for(const [key,label] of [["camera","دوربین"],["board","تخته"],["materials","فایل درس"]]){
+      for(const [key,label] of [["camera","دوربین"],["board","تخته"]]){
         const allowed=!!state.allPermissions?.[Number(p.userId)]?.[key];
         const extra=document.createElement("button");extra.type="button";extra.className="pv-classroom-permission";
         extra.textContent=(allowed?"لغو ":"اجازه ")+label;
@@ -429,7 +429,7 @@ function classroomBroadcast(state,data,exceptId){
   const message=JSON.stringify(data);
   for(const [id,ch] of state.channels)if(id!==Number(exceptId)&&ch.readyState==="open")try{ch.send(message)}catch{}
 }
-function classroomCanUse(state,key){return !!(state.isHost||state.isTeacher||state.isManager||(key==="microphone"&&state.canSpeak)||state.permissions?.[key]);}
+function classroomCanUse(state,key){return !!(state.isHost||state.isTeacher||state.isManager||key==="materials"||(key==="microphone"&&state.canSpeak)||state.permissions?.[key]);}
 async function classroomLoadPermissions(state){
   try{
     const d=await request("classrooms/"+state.classId+"/permissions");
@@ -559,10 +559,16 @@ async function classroomLoadMaterials(state){
   try{
     const d=await request("classrooms/"+state.classId+"/materials");
     state.materialsList.textContent="";
-    for(const item of d.materials||[]){
+    const items=d.materials||[];
+    for(const item of items){
       const btn=document.createElement("button");btn.type="button";btn.className="pv-classroom-material-link";btn.textContent=item.fileName;
       btn.addEventListener("click",()=>classroomOpenMaterial(state,item));
       state.materialsList.append(btn);
+    }
+    const newest=items[0];
+    if(newest&&!state.isTeacher&&!state.isManager&&Number(newest.id)>Number(state.lastAutoMaterialId||0)){
+      state.lastAutoMaterialId=Number(newest.id);
+      await classroomOpenMaterial(state,newest);
     }
   }catch(error){if(!state.closed)classroomSetStatus(state,error.message);}
   finally{state.materialsBusy=false;}
