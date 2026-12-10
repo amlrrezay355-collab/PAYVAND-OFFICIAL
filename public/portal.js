@@ -744,8 +744,59 @@ function classroomShowMenu(state){
   });
   state.studio.querySelector(".pv-classroom-session-head")?.append(menu);
 }
+function classroomAnnounceRecording(state,message){
+  classroomAddChat(state,message,"پیوند",true);
+  const payload=JSON.stringify({kind:"chat",message,senderName:"پیوند"});
+  for(const channel of state.channels.values())if(channel.readyState==="open")try{channel.send(payload)}catch{}
+}
+async function classroomStartRecording(state){
+  if(!state||state.recording||!state.studio)return;
+  if(!navigator.mediaDevices?.getDisplayMedia||typeof MediaRecorder==="undefined"){
+    classroomSetStatus(state,"ضبط صفحه در این مرورگر پشتیبانی نمی‌شود؛ از مرورگر به‌روز روی رایانه استفاده کن.");
+    return;
+  }
+  if(!confirm("ضبط، تصویر صفحهٔ کلاس و صدای قابل‌دریافت را روی همین دستگاه ذخیره می‌کند و به سرور پیوند ارسال نمی‌شود. پیش از شروع، همهٔ شرکت‌کنندگان را مطلع کن و رضایت لازم را بگیر. ادامه می‌دهی؟"))return;
+  try{
+    const capture=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+    const mimeTypes=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type))||"";
+    const recorder=new MediaRecorder(capture,mimeType?{mimeType}:undefined);
+    state.recording=true;state.recordingStream=capture;state.recorder=recorder;state.recordingChunks=[];
+    const button=state.studio.querySelector("#pvClassroomRecord");
+    if(button){button.textContent="⏹ توقف ضبط";button.dataset.recording="1";}
+    recorder.ondataavailable=event=>{if(event.data?.size)state.recordingChunks.push(event.data)};
+    recorder.onerror=()=>classroomSetStatus(state,"در ضبط مشکلی پیش آمد؛ ضبط را متوقف و دوباره امتحان کن.");
+    recorder.onstop=()=>{
+      const chunks=state.recordingChunks||[];
+      if(chunks.length){
+        const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+        const url=URL.createObjectURL(blob),link=document.createElement("a");
+        link.href=url;link.download="Payvand-Class-"+String(state.className||"Class").replace(/[^\p{L}\p{N}-]+/gu,"-")+".webm";
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+        classroomSetStatus(state,"ضبط پایان یافت؛ فایل ویدئو روی دستگاهت ذخیره شد.");
+      }else classroomSetStatus(state,"فایل ضبطی دریافت نشد؛ ممکن است مرورگر ضبط را پشتیبانی نکند.");
+      capture.getTracks().forEach(track=>track.stop());
+      state.recording=false;state.recordingStream=null;state.recorder=null;state.recordingChunks=[];
+      const control=state.studio?.querySelector("#pvClassroomRecord");
+      if(control){control.textContent="● ضبط کلاس";control.dataset.recording="0";}
+    };
+    const videoTrack=capture.getVideoTracks()[0];
+    if(videoTrack)videoTrack.addEventListener("ended",()=>{if(recorder.state!=="inactive")recorder.stop()},{once:true});
+    recorder.start(1000);
+    classroomAnnounceRecording(state,"ضبط کلاس با اطلاع‌رسانی آغاز شد.");
+    classroomSetStatus(state,"ضبط فعال است؛ تصویر صفحهٔ کلاس روی دستگاه معلم ذخیره می‌شود، نه روی سرور.");
+  }catch(error){
+    classroomSetStatus(state,"ضبط شروع نشد یا مجوز ضبط صفحه داده نشد: "+(error.message||""));
+  }
+}
+function classroomStopRecording(state){
+  if(!state?.recorder||state.recorder.state==="inactive")return;
+  classroomAnnounceRecording(state,"ضبط کلاس متوقف شد؛ فایل روی دستگاه معلم ذخیره می‌شود.");
+  try{state.recorder.stop()}catch{}
+}
 async function classroomClose(sendServer){
   const state=activeClassroom;if(!state)return;
+  if(state.recorder&&state.recorder.state!=="inactive")classroomStopRecording(state);
   activeClassroom=null;state.closed=true;
   clearInterval(state.signalTimer);clearInterval(state.peopleTimer);clearInterval(state.heartbeatTimer);clearInterval(state.chatTimer);clearInterval(state.boardTimer);clearInterval(state.requestTimer);clearInterval(state.materialsTimer);clearInterval(state.videoTimer);
   for(const timer of state.restartTimers?.values()||[])clearTimeout(timer);
@@ -766,7 +817,7 @@ async function classroomEnter(area,classId,className,action){
       roomId:joined.roomId,signalCursor:0,signalsBusy:false,peopleBusy:false,closed:false,peers:new Map(),peerNames:new Map(),pendingCandidates:new Map(),restartTimers:new Map(),restartAttempts:new Map(),permissions:{},boardCursor:0,boardBusy:false,requestsBusy:false,materialsBusy:false,
       channels:new Map(),participants:[],localStream:null,signalTimer:null,peopleTimer:null,heartbeatTimer:null,chatTimer:null,boardTimer:null,requestTimer:null,materialsTimer:null,videoTimer:null,chatCursor:0,chatBusy:false};
     activeClassroom=state;
-    studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · بدون ضبط جلسه</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-menu-button" data-classroom-menu aria-label="منوی کلاس" title="منوی کلاس">⋮</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
+    studio.innerHTML='<div class="pv-classroom-session-head"><div><span class="pv-classroom-session-live"><i></i> کلاس زنده</span><h3>'+esc(className)+'</h3><small>حداکثر ۳۰ شرکت‌کننده · ضبط محلی روی دستگاه معلم</small></div><div class="pv-classroom-head-actions"><button type="button" data-toggle-panel="people">بستن شرکت‌کنندگان</button><button type="button" data-toggle-panel="chat">بستن گفت‌وگو</button><button type="button" class="pv-classroom-menu-button" data-classroom-menu aria-label="منوی کلاس" title="منوی کلاس">⋮</button><button type="button" class="pv-classroom-fullscreen" id="pvClassroomFullscreen" title="نمایش تمام‌صفحه">⛶ تمام‌صفحه</button><button type="button" id="pvClassroomRecord" class="pv-classroom-record" data-recording="0">● ضبط کلاس</button><button type="button" class="pv-classroom-exit" id="pvClassroomExit">'+(state.isHost?"پایان کلاس":"خروج از کلاس")+'</button></div></div>'+
       '<div class="pv-classroom-session-grid"><main class="pv-classroom-main"><div class="pv-video-grid" id="pvClassroomVideoGrid"></div><div class="pv-classroom-controls" id="pvClassroomControls"><button type="button" data-media="audio">میکروفون خاموش</button><button type="button" data-media="video">دوربین خاموش</button><button type="button" data-audio-unlock>فعال‌سازی صدای کلاس</button><button type="button" data-hand '+(state.isHost||state.isTeacher||state.isManager?'hidden':'')+'>✋ دست بلند کردن</button></div>'+
       '<div class="pv-classroom-request-tools"><b>درخواست از دبیر</b><button type="button" data-request-permission="help">کمک می‌خواهم</button><button type="button" data-request-permission="microphone">اجازه میکروفون</button><button type="button" data-request-permission="camera">اجازه دوربین</button><button type="button" data-request-permission="board">اجازه نوشتن روی تخته</button><button type="button" data-request-permission="materials">دسترسی به فایل درس</button></div>'+
       '<section class="pv-classroom-board"><header><b>تخته وایت‌برد کلاس</b><span>نوشتن و ترسیم هم‌زمان</span></header><div class="pv-classroom-board-tools"><button type="button" id="pvBoardDraw">قلم</button><button type="button" id="pvBoardText">نوشتن متن</button><button type="button" id="pvBoardClear">پاک‌کردن تخته</button></div><canvas id="pvClassroomBoard" aria-label="تخته وایت‌برد کلاس"></canvas></section>'+
@@ -787,6 +838,9 @@ async function classroomEnter(area,classId,className,action){
     classroomSetupBoard(state);
     state.controlsNode.querySelector("[data-audio-unlock]")?.addEventListener("click",()=>classroomUnlockAudio(state));
     studio.querySelector("[data-classroom-menu]")?.addEventListener("click",()=>classroomShowMenu(state));
+    const recordButton=studio.querySelector("#pvClassroomRecord");
+    if(!(state.isHost||state.isTeacher||state.isManager))recordButton?.remove();
+    recordButton?.addEventListener("click",()=>{if(state.recording)classroomStopRecording(state);else classroomStartRecording(state)});
     const fullscreenButton=studio.querySelector("#pvClassroomFullscreen");
     fullscreenButton?.addEventListener("click",async()=>{
       try{
