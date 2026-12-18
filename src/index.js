@@ -1191,6 +1191,8 @@ async function handleApi(request, env) {
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:false,message:"کلاس مجازی فعال نیست."},410);
         if(Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده می‌تواند کلاس را فعال کند."},403);
+        const host=await env.DB.prepare("SELECT 1 FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL AND last_seen>=?").bind(room.id,me.id,classroomCutoff(75)).first();
+        if(!host)return json({success:false,message:"ابتدا باید اتصال دبیر به کلاس برقرار و فعال باشد."},409);
         const updated=await env.DB.prepare("UPDATE classroom_jitsi_rooms SET ready=1 WHERE room_id=?").bind(room.id).run();
         if(!updated.meta.changes)return json({success:false,message:"شناسهٔ اتاق تصویری پیدا نشد."},409);
         return json({success:true,message:"ورود کلاس برای اعضا فعال شد."});
