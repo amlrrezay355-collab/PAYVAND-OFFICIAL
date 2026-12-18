@@ -1412,7 +1412,10 @@ async function handleApi(request, env) {
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
         if(!room)return json({success:true});
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND user_id=?").bind(room.id,me.id).run();
-        if(Number(room.hostId)===Number(me.id))await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(room.id).run();
+        if(Number(room.hostId)===Number(me.id)){
+          await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(room.id).run();
+          if(livekitReady(env))try{await livekitRoomRequest(env,"DeleteRoom",{roomAdmin:true,room:"payvand-class-"+Number(classId)+"-room-"+Number(room.id)},{room:"payvand-class-"+Number(classId)+"-room-"+Number(room.id)});}catch{}
+        }
         return json({success:true});
       }
       if(action==="end"&&method==="POST"){
@@ -1421,6 +1424,7 @@ async function handleApi(request, env) {
         if(!access.manager&&Number(room.hostId)!==Number(me.id))return json({success:false,message:"فقط دبیر برگزارکننده یا مدیر می‌تواند کلاس را پایان دهد."},403);
         await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(room.id).run();
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL").bind(room.id).run();
+        if(livekitReady(env))try{await livekitRoomRequest(env,"DeleteRoom",{roomAdmin:true,room:"payvand-class-"+Number(classId)+"-room-"+Number(room.id)},{room:"payvand-class-"+Number(classId)+"-room-"+Number(room.id)});}catch{}
         return json({success:true,message:"کلاس پایان یافت."});
       }
       return json({success:false,message:"درخواست کلاس مجازی معتبر نیست."},405);
