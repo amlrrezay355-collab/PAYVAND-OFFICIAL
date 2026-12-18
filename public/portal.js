@@ -188,7 +188,7 @@ async function mountMessengerHub(){
  const search=$p("userSearch");
  if(search&&!search.dataset.pvFilter){search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();list.querySelectorAll(".pv-unified-item").forEach(x=>x.style.display=!q||x.dataset.search.includes(q)?"flex":"none")});search.dataset.pvFilter="1"}
 }
-async function go(key){if(activeClassroom)classroomClose(true).catch(()=>{});const role=String(portalUser?.role||"student").toLowerCase();if(key==="attendance"&&!teacher()){alert("این بخش فقط برای معلم، مدیر و سازنده است.");return;}
+async function go(key){if(key!=="virtualClass"&&classroomListRefreshTimer){clearInterval(classroomListRefreshTimer);classroomListRefreshTimer=null;}if(activeClassroom)classroomClose(true).catch(()=>{});const role=String(portalUser?.role||"student").toLowerCase();if(key==="attendance"&&!teacher()){alert("این بخش فقط برای معلم، مدیر و سازنده است.");return;}
  if(key==="studyPlanner"&&!["student","representative"].includes(role)){alert("برنامه‌ریز هوشمند مخصوص دانش‌آموزان است.");return;}if(key==="creator"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key==="admin"&&!manager()){alert("به این بخش دسترسی نداری.");return;}if(key==="classMembers"&&!manager()){alert("این بخش فقط برای مدیر و سازنده است.");return;}if(key==="support"&&!["creator","owner"].includes(role)){alert("این بخش فقط برای سازنده است.");return;}if(key!=="home"){if(homeSlideTimer){clearInterval(homeSlideTimer);homeSlideTimer=null}if(homeProgressTimer){clearInterval(homeProgressTimer);homeProgressTimer=null}}portalPage=key;drawNav();if(key==="messages"){$p("portalMessages").style.display="block";$p("portalPageContent")?.remove();await mountMessengerHub();return}
  $p("portalMessages").style.display="none";await render(key);}
 function page(title,desc,content){const w=$p("portalWorkspace");if($p("portalMessages"))$p("portalMessages").style.display="none";let old=$p("portalPageContent");if(old)old.remove();const el=document.createElement("div");el.id="portalPageContent";const role=String(portalUser?.role||"student").toLowerCase(),roleIcons={student:"book",representative:"task",teacher:"class",admin:"settings",school_admin:"settings",creator:"spark",owner:"spark",vip:"quiz"},roleNames={student:"فضای دانش‌آموز",representative:"فضای نماینده",teacher:"فضای معلم",admin:"فضای مدیر",school_admin:"فضای مدیر مدرسه",creator:"فضای سازنده",owner:"فضای سازنده",vip:"فضای ویژه"};el.innerHTML='<div class="portal-page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(desc||"")+'</p><div class="pv-role-mark">'+iconSvg(roleIcons[role]||"user",20)+'<span>'+esc(roleNames[role]||"فضای کاربری")+'</span></div></div></div>'+content;w.append(el);return el;}
@@ -949,10 +949,34 @@ async function classroomEnter(area,classId,className,action){
     studio.querySelector("#pvClassroomRetry")?.addEventListener("click",()=>go("virtualClass"));
   }
 }
+let classroomListRefreshTimer=null;
 function mountVirtualClassroom(area){
+  if(classroomListRefreshTimer)clearInterval(classroomListRefreshTimer);
   area.querySelectorAll("[data-pv-room-action]").forEach(button=>{
     button.addEventListener("click",()=>classroomEnter(area,button.dataset.classId,button.dataset.className,button.dataset.pvRoomAction));
   });
+  const refresh=async()=>{
+    try{
+      const data=await request("classrooms"),active=new Map((data.rooms||[]).map(room=>[String(room.classId),room]));
+      area.querySelectorAll(".pv-classroom-class-card").forEach(card=>{
+        const button=card.querySelector("[data-pv-room-action]");if(!button)return;
+        const room=active.get(String(button.dataset.classId)),canHost=button.dataset.pvCanHost==="1";
+        const state=card.querySelector(".pv-classroom-card-state"),small=card.querySelector("small");
+        if(room){
+          card.classList.add("is-live");button.dataset.pvRoomAction="join";button.disabled=false;
+          button.innerHTML=iconSvg("video",18)+" ورود به کلاس مجازی";
+          if(state){state.textContent="در حال برگزاری";state.classList.add("is-live");}
+          if(small)small.textContent=Number(room.participantCount||0)+" نفر حاضر · ظرفیت ۲۵ نفر";
+        }else{
+          card.classList.remove("is-live");button.dataset.pvRoomAction=canHost?"start":"";
+          button.disabled=!canHost;button.textContent=canHost?"شروع کلاس مجازی":"در انتظار دبیر";
+          if(state){state.textContent="اتاق آماده";state.classList.remove("is-live");}
+          if(small)small.textContent="هنوز جلسه‌ای شروع نشده است.";
+        }
+      });
+    }catch{}
+  };
+  refresh();classroomListRefreshTimer=setInterval(refresh,5000);
 }
 function field(label,id,placeholder="",type="text"){return '<label>'+esc(label)+'<input id="'+id+'" type="'+type+'" placeholder="'+esc(placeholder)+'"></label>'}
 function textArea(label,id,placeholder=""){return '<label class="wide">'+esc(label)+'<textarea id="'+id+'" placeholder="'+esc(placeholder)+'"></textarea></label>'}
@@ -1091,7 +1115,7 @@ async function render(key){
     const live=roomMap.get(String(c.id)),canHost=manager()||(role==="teacher"&&(Number(c.teacherId)===Number(portalUser.id)||c.isTeacher));
     const action=live?"join":(canHost?"start":"");
     const buttonText=live?"ورود به کلاس":(canHost?"شروع کلاس":"در انتظار دبیر");
-    return '<article class="pv-classroom-class-card '+(live?"is-live":"")+'"><div class="pv-classroom-card-top"><span class="pv-classroom-card-icon">'+iconSvg("video",24)+'</span><span class="pv-classroom-card-state '+(live?"is-live":"")+'">'+(live?"در حال برگزاری":"اتاق آماده")+'</span></div><h3>'+esc(c.name)+'</h3><p>دبیران: '+classTeacherButton(c)+'</p><small>'+(live?(Number(live.participantCount||0)+" نفر حاضر · ظرفیت ۳۰ نفر"):"هنوز جلسه‌ای شروع نشده است.")+'</small><button type="button" '+(!action?"disabled":"")+' data-pv-room-action="'+action+'" data-class-id="'+esc(c.id)+'" data-class-name="'+esc(c.name)+'">'+buttonText+' '+(live?"←":"")+'</button></article>';
+    return '<article class="pv-classroom-class-card '+(live?"is-live":"")+'"><div class="pv-classroom-card-top"><span class="pv-classroom-card-icon">'+iconSvg("video",24)+'</span><span class="pv-classroom-card-state '+(live?"is-live":"")+'">'+(live?"در حال برگزاری":"اتاق آماده")+'</span></div><h3>'+esc(c.name)+'</h3><p>دبیران: '+classTeacherButton(c)+'</p><small>'+(live?(Number(live.participantCount||0)+" نفر حاضر · ظرفیت ۳۰ نفر"):"هنوز جلسه‌ای شروع نشده است.")+'</small><button type="button" '+(!action?"disabled":"")+' data-pv-room-action="'+action+'" data-pv-can-host="'+(canHost?"1":"0")+'" data-class-id="'+esc(c.id)+'" data-class-name="'+esc(c.name)+'">'+buttonText+' '+(live?"←":"")+'</button></article>';
    }).join("");
    content='<section class="pv-classroom"><div class="pv-classroom-hero pv-classroom-hero-pro"><div class="pv-live-mark"><span></span> فضای کلاس زنده پیوند</div><div class="pv-classroom-heading"><div><h2>'+(role==="teacher"?"کلاس‌های تحت تدریس من":"کلاس‌های مجاز من")+'</h2><p>محیط آموزشی یکپارچه با پیوند · تصویر و صدا · گفت‌وگوی جلسه · مدیریت اجازه صحبت</p></div><div class="pv-classroom-hero-icon">'+iconSvg("video",42)+'</div></div><div class="pv-classroom-capacity"><span>'+iconSvg("users",18)+' حداکثر ۲۵ نفر در هر کلاس</span><span>'+iconSvg("shield",18)+' ورود فقط با عضویت مدرسه</span><span>'+iconSvg("clock",18)+' بدون ضبط خودکار</span></div></div><div class="pv-classroom-directory">'+(cards||'<div class="portal-empty">'+(role==="teacher"?"هنوز کلاسی به حساب تو اختصاص داده نشده است.":"هنوز عضو کلاسی نیستی.")+'</div>')+'</div><section class="pv-classroom-studio-wrap"><div class="pv-classroom-studio-title"><div><small>محیط جلسه</small><h3>اتاق زنده کلاس</h3></div><span>کاملاً داخل پیوند</span></div><div id="pvClassroomStudio" class="pv-classroom-studio"><div class="pv-classroom-loading"><span class="pv-classroom-studio-mark">'+iconSvg("video",32)+'</span><b>برای شروع یا ورود، یکی از کلاس‌ها را انتخاب کن</b><small>دانش‌آموز فقط پس از شروع دبیر می‌تواند وارد اتاق شود.</small></div></div></section><p class="pv-classroom-note">این نسخه از ارتباط مستقیم WebRTC استفاده می‌کند تا به سرویس رسانه‌ای پولی وابسته نباشد. کیفیت به اینترنت و سازگاری شبکهٔ شرکت‌کنندگان بستگی دارد؛ در بعضی شبکه‌ها که اتصال مستقیم را مسدود می‌کنند، صدا یا تصویر ممکن است برقرار نشود. برای کلاس‌های بزرگ با کیفیت تضمین‌شده به سرور رسانه‌ای واسط نیاز است.</p></section>';
    const classroomArea=page(title,desc,content);mountVirtualClassroom(classroomArea);return;
