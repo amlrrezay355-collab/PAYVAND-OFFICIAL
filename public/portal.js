@@ -257,6 +257,9 @@ async function classroomConnectLiveKit(state){
   });
   room.on(sdk.RoomEvent.ParticipantConnected,participant=>classroomSetStatus(state,(participant.name||"شرکت‌کننده")+" وارد کلاس شد."));
   room.on(sdk.RoomEvent.ConnectionStateChanged,status=>classroomSetStatus(state,status==="connected"?"اتصال امن کلاس برقرار است.":("وضعیت اتصال: "+status)));
+  if(sdk.RoomEvent.Reconnecting)room.on(sdk.RoomEvent.Reconnecting,()=>classroomSetStatus(state,"اتصال اینترنت ناپایدار شد؛ پیوند در حال اتصال مجدد است…"));
+  if(sdk.RoomEvent.Reconnected)room.on(sdk.RoomEvent.Reconnected,()=>classroomSetStatus(state,"اتصال کلاس دوباره برقرار شد."));
+  if(sdk.RoomEvent.ParticipantPermissionChanged)room.on(sdk.RoomEvent.ParticipantPermissionChanged,()=>classroomLoadPermissions(state));
   room.on(sdk.RoomEvent.LocalTrackPublished,publication=>{
     if(publication.track)classroomLiveKitAttach(state,room.localParticipant,publication.track,true);
     classroomRefreshControls(state);
@@ -839,7 +842,8 @@ function classroomShowMenu(state){
         ]);
       }else if(action==="connection-status"){
         const lines=["وضعیت اینترنت مرورگر: "+(navigator.onLine?"متصل":"قطع")];
-        if(!state.peers.size)lines.push("هنوز اتصال رسانه‌ای فعالی ثبت نشده است.");
+        if(state.mediaEngine==="livekit")lines.push("موتور رسانه‌ای: LiveKit SFU · وضعیت: "+(state.room?.state||"قطع"));
+        else if(!state.peers.size)lines.push("هنوز اتصال رسانه‌ای فعالی ثبت نشده است.");
         for(const [id,pc] of state.peers)lines.push((state.peerNames.get(id)||"شرکت‌کننده")+" · اتصال: "+pc.connectionState+" · ICE: "+pc.iceConnectionState+" · سیگنال: "+pc.signalingState);
         classroomMenuDialog(state,"Connection Status",lines);
       }else if(action==="settings"){
@@ -858,6 +862,12 @@ function classroomShowMenu(state){
 }
 function classroomAnnounceRecording(state,message){
   classroomAddChat(state,message,"پیوند",true);
+  if(state.mediaEngine==="livekit"){
+    request("classrooms/"+state.classId+"/chat","POST",{message}).then(d=>{
+      if(d.message)state.chatCursor=Math.max(state.chatCursor,Number(d.message.id)||0);
+    }).catch(()=>classroomSetStatus(state,"اطلاع‌رسانی ضبط به همهٔ افراد کلاس ارسال نشد."));
+    return;
+  }
   const payload=JSON.stringify({kind:"chat",message,senderName:"پیوند"});
   for(const channel of state.channels.values())if(channel.readyState==="open")try{channel.send(payload)}catch{}
 }
