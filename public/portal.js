@@ -984,7 +984,7 @@ async function classroomEnter(area,classId,className,action){
     state.heartbeatTimer=setInterval(()=>request("classrooms/"+state.classId+"/heartbeat","POST",{}).catch(()=>{}),10000);
     if(state.mediaEngine!=="livekit")classroomProcessSignals(state);
   }catch(error){
-    if(activeClassroom)await classroomClose(false);
+    if(activeClassroom)await classroomClose(true);
     studio.innerHTML='<div class="pv-classroom-error"><b>ورود به کلاس انجام نشد</b><p>'+esc(error.message)+'</p><button type="button" class="btn secondary" id="pvClassroomRetry">بازگشت به فهرست کلاس‌ها</button></div>';
     studio.querySelector("#pvClassroomRetry")?.addEventListener("click",()=>go("virtualClass"));
   }
