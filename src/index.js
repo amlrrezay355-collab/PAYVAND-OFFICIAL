@@ -26,10 +26,12 @@ function livekitB64(value){
   for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
   return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 }
-async function livekitJwt(env,identity,videoGrant,ttl=300){
+async function livekitJwt(env,identity,videoGrant,ttl=300,name=null){
   const now=Math.floor(Date.now()/1000);
   const header=livekitB64({alg:"HS256",typ:"JWT"});
-  const payload=livekitB64({iss:env.LIVEKIT_API_KEY,sub:String(identity),nbf:now-5,iat:now,exp:now+ttl,video:videoGrant});
+  const claims={iss:env.LIVEKIT_API_KEY,sub:String(identity),nbf:now-5,iat:now,exp:now+ttl,video:videoGrant};
+  if(name)claims.name=String(name).slice(0,80);
+  const payload=livekitB64(claims);
   const body=header+"."+payload;
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.LIVEKIT_API_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body));
@@ -86,7 +88,7 @@ async function livekitParticipantToken(env,roomName,userId,displayName,sources){
   const token=await livekitJwt(env,"user-"+Number(userId),{
     roomJoin:true,room:roomName,canSubscribe:true,canPublish:safeSources.length>0,
     canPublishSources:safeSources,canPublishData:false
-  },600);
+  },7200,displayName);
   return {token,identity:"user-"+Number(userId),displayName:String(displayName||"کاربر پیوند").slice(0,80),publishSources:safeSources};
 }
 
