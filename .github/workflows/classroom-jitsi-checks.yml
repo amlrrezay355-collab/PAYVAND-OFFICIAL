@@ -1,0 +1,27 @@
+name: Classroom Jitsi checks
+
+on:
+  push:
+    branches:
+      - feature/jitsi-iframe-classroom
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "public/**"
+      - "tests/**"
+      - ".github/workflows/classroom-jitsi-checks.yml"
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax and classroom flow
+        run: bash tests/classroom-jitsi-static-checks.sh
