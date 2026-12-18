@@ -214,9 +214,9 @@ async function classroomConnectJitsi(state){
   const toolbarButtons=canPublish?["microphone","camera","desktop","chat","raisehand","tileview","fullscreen","hangup"]:["chat","raisehand","tileview","fullscreen","hangup"];
   const api=new JitsiMeetExternalAPI("meet.jit.si",{roomName:state.jitsiRoomName,parentNode:state.videoGrid,width:"100%",height:"100%",lang:"fa",
     userInfo:{displayName:String(portalUser?.fullName||portalUser?.username||"کاربر پیوند")},
-    configOverwrite:{prejoinPageEnabled:false,disableDeepLinking:true,enableWelcomePage:false,startWithAudioMuted:!canPublish,startWithVideoMuted:!canPublish,toolbarButtons}});
+    configOverwrite:{prejoinConfig:{enabled:false},startWithAudioMuted:!canPublish,startWithVideoMuted:!canPublish,toolbarButtons}});
   state.jitsiApi=api;
-  api.addEventListener("videoConferenceJoined",()=>{
+  api.addListener("videoConferenceJoined",()=>{
     if(state.closed)return;
     if(state.isHost){
       request("classrooms/"+state.classId+"/jitsi-ready","POST",{})
@@ -227,12 +227,12 @@ async function classroomConnectJitsi(state){
     }
     classroomRefreshControls(state);
   });
-  api.addEventListener("participantJoined",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" وارد کلاس تصویری شد.");});
-  api.addEventListener("participantLeft",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" از کلاس تصویری خارج شد.");});
-  api.addEventListener("audioMuteStatusChanged",e=>{state.jitsiAudioEnabled=!e?.muted;classroomRefreshControls(state);});
-  api.addEventListener("videoMuteStatusChanged",e=>{state.jitsiVideoEnabled=!e?.muted;classroomRefreshControls(state);});
-  api.addEventListener("readyToClose",()=>{if(!state.closed)classroomClose(true).then(()=>go("virtualClass")).catch(()=>{});});
-  api.addEventListener("videoConferenceLeft",()=>{if(!state.closed)classroomSetStatus(state,"اتصال تصویری پایان یافت.");});
+  api.addListener("participantJoined",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" وارد کلاس تصویری شد.");});
+  api.addListener("participantLeft",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" از کلاس تصویری خارج شد.");});
+  api.addListener("audioMuteStatusChanged",e=>{state.jitsiAudioEnabled=!e?.muted;classroomRefreshControls(state);});
+  api.addListener("videoMuteStatusChanged",e=>{state.jitsiVideoEnabled=!e?.muted;classroomRefreshControls(state);});
+  api.addListener("readyToClose",()=>{if(!state.closed)classroomClose(true).then(()=>go("virtualClass")).catch(()=>{});});
+  api.addListener("videoConferenceLeft",()=>{if(!state.closed)classroomSetStatus(state,"اتصال تصویری پایان یافت.");});
   classroomSetStatus(state,"در حال اتصال به اتاق تصویری اختصاصی کلاس…");
 }
 async function classroomJitsiToggleMedia(state,kind){
