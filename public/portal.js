@@ -216,7 +216,17 @@ async function classroomConnectJitsi(state){
     userInfo:{displayName:String(portalUser?.fullName||portalUser?.username||"کاربر پیوند")},
     configOverwrite:{prejoinPageEnabled:false,disableDeepLinking:true,enableWelcomePage:false,startWithAudioMuted:!canPublish,startWithVideoMuted:!canPublish,toolbarButtons}});
   state.jitsiApi=api;
-  api.addEventListener("videoConferenceJoined",()=>{if(!state.closed){classroomSetStatus(state,canPublish?"دبیر وارد کلاس شد؛ دانش‌آموزان با دوربین و میکروفون خاموش وارد می‌شوند.":"وارد کلاس شدی؛ دوربین و میکروفون خاموش‌اند و فقط با اجازهٔ دبیر فعال می‌شوند.");classroomRefreshControls(state);}});
+  api.addEventListener("videoConferenceJoined",()=>{
+    if(state.closed)return;
+    if(state.isHost){
+      request("classrooms/"+state.classId+"/jitsi-ready","POST",{})
+        .then(()=>classroomSetStatus(state,"کلاس فعال شد؛ آیکون ورود برای دانش‌آموزان همین کلاس نمایش داده شد."))
+        .catch(error=>classroomSetStatus(state,"اتاق تصویری باز شد، اما فعال‌سازی ورود دانش‌آموزان انجام نشد: "+error.message));
+    }else{
+      classroomSetStatus(state,"وارد کلاس شدی؛ دوربین و میکروفون خاموش‌اند و فقط با اجازهٔ دبیر فعال می‌شوند.");
+    }
+    classroomRefreshControls(state);
+  });
   api.addEventListener("participantJoined",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" وارد کلاس تصویری شد.");});
   api.addEventListener("participantLeft",e=>{if(!state.closed)classroomSetStatus(state,(e?.displayName||"یک شرکت‌کننده")+" از کلاس تصویری خارج شد.");});
   api.addEventListener("audioMuteStatusChanged",e=>{state.jitsiAudioEnabled=!e?.muted;classroomRefreshControls(state);});
@@ -496,7 +506,13 @@ async function classroomSyncParticipants(state){
       state.peerNames.set(Number(host.userId),host.displayName||"دبیر");
     }
     classroomRenderParticipants(state);
-  }catch(error){classroomSetStatus(state,error.message);}
+  }catch(error){
+    classroomSetStatus(state,error.message);
+    if(/کلاس مجازی فعال نیست|دبیر از کلاس خارج شده|کلاس پایان یافته/.test(String(error.message||""))){
+      await classroomClose(false);
+      go("virtualClass");
+    }
+  }
   finally{state.peopleBusy=false;}
 }
 function classroomRefreshControls(state){
