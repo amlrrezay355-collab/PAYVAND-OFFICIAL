@@ -11,6 +11,85 @@ const json = (data, status = 200, extraHeaders = {}) =>
     }
   });
 
+
+function livekitReady(env){
+  return !!(env.LIVEKIT_URL&&env.LIVEKIT_API_KEY&&env.LIVEKIT_API_SECRET);
+}
+function livekitHttpUrl(env){
+  const value=String(env.LIVEKIT_URL||"").trim();
+  if(!/^wss?:\/\//i.test(value)&&!/^https?:\/\//i.test(value))throw new Error("LIVEKIT_URL باید آدرس معتبر WebSocket یا HTTPS باشد.");
+  return value.replace(/^wss:/i,"https:").replace(/^ws:/i,"http:").replace(/\/+$/,"");
+}
+function livekitB64(value){
+  const bytes=new TextEncoder().encode(typeof value==="string"?value:JSON.stringify(value));
+  let binary="";
+  for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+}
+async function livekitJwt(env,identity,videoGrant,ttl=300){
+  const now=Math.floor(Date.now()/1000);
+  const header=livekitB64({alg:"HS256",typ:"JWT"});
+  const payload=livekitB64({iss:env.LIVEKIT_API_KEY,sub:String(identity),nbf:now-5,iat:now,exp:now+ttl,video:videoGrant});
+  const body=header+"."+payload;
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.LIVEKIT_API_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body));
+  const bytes=new Uint8Array(signature);let binary="";
+  for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  return body+"."+btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+}
+async function livekitRoomRequest(env,method,grant,body){
+  const token=await livekitJwt(env,"payvand-worker",grant,60);
+  const response=await fetch(livekitHttpUrl(env)+"/twirp/livekit.RoomService/"+method,{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  });
+  const raw=await response.text();
+  let data={};try{data=raw?JSON.parse(raw):{}}catch{}
+  if(!response.ok){
+    const error=new Error(data.message||data.msg||("LiveKit "+method+" failed ("+response.status+")"));
+    error.status=response.status;error.code=data.code||"LIVEKIT_API_ERROR";throw error;
+  }
+  return data;
+}
+async function livekitEnsureRoom(env,roomName){
+  if(!livekitReady(env))return false;
+  try{
+    await livekitRoomRequest(env,"CreateRoom",{roomCreate:true},{name:roomName,maxParticipants:25,emptyTimeout:300,departureTimeout:20});
+  }catch(error){
+    if(error.status!==409&&error.code!=="already_exists"&&!/already exists/i.test(error.message))throw error;
+  }
+  return true;
+}
+async function livekitUpdateSources(env,roomName,userId,sources){
+  if(!livekitReady(env))return;
+  const safeSources=(Array.isArray(sources)?sources:[]).filter(x=>x==="camera"||x==="microphone");
+  await livekitRoomRequest(env,"UpdateParticipant",{roomAdmin:true,room:roomName},{
+    room:roomName,
+    identity:"user-"+Number(userId),
+    permission:{canSubscribe:true,canPublish:safeSources.length>0,canPublishSources:safeSources,canPublishData:false}
+  });
+}
+async function livekitSyncParticipantPermissions(env,classId,roomId,userId){
+  if(!livekitReady(env))return;
+  const participant=await env.DB.prepare("SELECT can_speak AS canSpeak FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(roomId,userId).first();
+  if(!participant)return;
+  const rows=await env.DB.prepare("SELECT permission FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND enabled=1").bind(roomId,userId).all();
+  const enabled=new Set((rows.results||[]).map(x=>x.permission));
+  const sources=[];
+  if(Number(participant.canSpeak)===1||enabled.has("microphone"))sources.push("microphone");
+  if(enabled.has("camera"))sources.push("camera");
+  await livekitUpdateSources(env,"payvand-class-"+Number(classId)+"-room-"+Number(roomId),userId,sources);
+}
+async function livekitParticipantToken(env,roomName,userId,displayName,sources){
+  const safeSources=(Array.isArray(sources)?sources:[]).filter(x=>x==="camera"||x==="microphone");
+  const token=await livekitJwt(env,"user-"+Number(userId),{
+    roomJoin:true,room:roomName,canSubscribe:true,canPublish:safeSources.length>0,
+    canPublishSources:safeSources,canPublishData:false
+  },600);
+  return {token,identity:"user-"+Number(userId),displayName:String(displayName||"کاربر پیوند").slice(0,80),publishSources:safeSources};
+}
+
 async function hashPassword(password, saltHex = null) {
   let stage = "PASSWORD_SALT";
   try {
@@ -1036,10 +1115,14 @@ async function handleApi(request, env) {
       const canSpeak=b.canSpeak===true?1:0;
       const changed=await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(canSpeak,room.id,targetId).run();
       if(!changed.meta.changes)return json({success:false,message:"شرکت‌کننده در کلاس فعال نیست."},404);
+      if(livekitReady(env)){
+        try{await livekitSyncParticipantPermissions(env,classId,room.id,targetId);}
+        catch(error){return json({success:false,message:"مجوز رسانه‌ای به‌روزرسانی نشد: "+error.message},502);}
+      }
       return json({success:true,canSpeak:!!canSpeak});
     }
 
-    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat|ice|requests|permissions|board|materials))?$/);
+    const classroomRoute=path.match(/^\/api\/platform\/classrooms\/(\d+)(?:\/(start|join|leave|end|heartbeat|participants|signals|chat|ice|requests|permissions|board|materials|livekit-token))?$/);
     if(classroomRoute){
       const classId=Number(classroomRoute[1]),action=classroomRoute[2]||"status";
       const access=await classroomAccess(classId);
@@ -1050,8 +1133,15 @@ async function handleApi(request, env) {
         if(old&&Number(old.hostId)!==Number(me.id))return json({success:false,message:"این کلاس هم‌اکنون توسط دبیر دیگری در حال برگزاری است."},409);
         if(old)return json({success:true,roomId:old.id,hostId:old.hostId,isHost:true,message:"اتاق فعال قبلی بازیابی شد."});
         try{
-          const created=await env.DB.prepare("INSERT INTO classroom_rooms(class_id,host_id,status,max_participants) VALUES(?,?,'live',30)").bind(classId,me.id).run();
+          const created=await env.DB.prepare("INSERT INTO classroom_rooms(class_id,host_id,status,max_participants) VALUES(?,?,'live',25)").bind(classId,me.id).run();
           const roomId=Number(created.meta.last_row_id),now=classroomNow();
+          if(livekitReady(env)){
+            try{await livekitEnsureRoom(env,"payvand-class-"+Number(classId)+"-room-"+Number(roomId));}
+            catch(error){
+              await env.DB.prepare("UPDATE classroom_rooms SET status='ended',ended_at=CURRENT_TIMESTAMP WHERE id=?").bind(roomId).run();
+              return json({success:false,message:"ساخت اتاق رسانه‌ای انجام نشد: "+error.message},502);
+            }
+          }
           await env.DB.prepare("INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen) VALUES(?,?,?,?,1,?)")
             .bind(roomId,me.id,String(me.full_name||me.username||"دبیر").slice(0,80),"teacher",now).run();
           await env.DB.prepare("DELETE FROM classroom_signals WHERE created_at<datetime('now','-1 hour')").run();
@@ -1074,12 +1164,32 @@ async function handleApi(request, env) {
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const existing=await env.DB.prepare("SELECT user_id FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=?").bind(room.id,cutoff).first();
-        if(!existing&&Number(count?.n||0)>=Math.min(30,Number(room.maxParticipants||30)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۳۰ نفر می‌توانند وارد شوند."},409);
+        if(!existing&&Number(count?.n||0)>=Math.min(25,Number(room.maxParticipants||25)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۲۵ نفر می‌توانند وارد شوند."},409);
         const isHost=Number(room.hostId)===Number(me.id),role=isHost?"teacher":(access.manager?"manager":(access.assigned?"teacher":"student")),initialCanSpeak=isHost||access.manager||access.assigned;
         await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
           .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
-        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:25});
+      }
+      if(action==="livekit-token"&&method==="POST"){
+        if(!livekitReady(env))return json({success:false,code:"LIVEKIT_NOT_CONFIGURED",message:"اتصال امن موتور رسانه‌ای هنوز روی سرور پیوند تنظیم نشده است."},503);
+        const room=await env.DB.prepare("SELECT id,host_id AS hostId,max_participants AS maxParticipants FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
+        if(!room)return json({success:false,message:"کلاس مجازی فعال نیست."},410);
+        const active=await env.DB.prepare("SELECT can_speak AS canSpeak,display_name AS displayName FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
+        if(!active)return json({success:false,message:"ابتدا باید عضو کلاس شوی."},403);
+        const permissionRows=await env.DB.prepare("SELECT permission FROM classroom_participant_permissions WHERE room_id=? AND user_id=? AND enabled=1").bind(room.id,me.id).all();
+        const enabled=new Set((permissionRows.results||[]).map(x=>x.permission));
+        const sources=[];
+        if(access.canHost||Number(active.canSpeak)===1||enabled.has("microphone"))sources.push("microphone");
+        if(access.canHost||enabled.has("camera"))sources.push("camera");
+        const roomName="payvand-class-"+Number(classId)+"-room-"+Number(room.id);
+        try{
+          await livekitEnsureRoom(env,roomName);
+          const issued=await livekitParticipantToken(env,roomName,me.id,active.displayName,sources);
+          return json({success:true,wsUrl:env.LIVEKIT_URL,roomName,maxParticipants:25,...issued});
+        }catch(error){
+          return json({success:false,message:"صدور مجوز امن کلاس انجام نشد: "+error.message},502);
+        }
       }
       if(action==="ice"&&method==="POST"){
         if(!env.TURNIX_API_TOKEN)return json({success:false,message:"تنظیم امن TURN در سرور انجام نشده است."},503);
@@ -1138,7 +1248,7 @@ async function handleApi(request, env) {
         }
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const rows=await env.DB.prepare("SELECT user_id AS userId,display_name AS displayName,role,can_speak AS canSpeak,last_seen AS lastSeen FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=? ORDER BY CASE WHEN user_id=? THEN 0 ELSE 1 END,joined_at").bind(room.id,cutoff,room.hostId).all();
-        return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:30});
+        return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:25});
       }
       if(action==="requests"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
@@ -1157,6 +1267,10 @@ async function handleApi(request, env) {
           if(status==="granted"&&permission!=="help"){
             await env.DB.prepare("INSERT INTO classroom_participant_permissions(room_id,user_id,permission,enabled,updated_by) VALUES(?,?,?,1,?) ON CONFLICT(room_id,user_id,permission) DO UPDATE SET enabled=1,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(room.id,item.userId,permission,me.id).run();
             if(permission==="microphone")await env.DB.prepare("UPDATE classroom_participants SET can_speak=1 WHERE room_id=? AND user_id=?").bind(room.id,item.userId).run();
+          }
+          if(livekitReady(env)&&permission!=="help"){
+            try{await livekitSyncParticipantPermissions(env,classId,room.id,item.userId);}
+            catch(error){return json({success:false,message:"مجوز رسانه‌ای به‌روزرسانی نشد: "+error.message},502);}
           }
           return json({success:true,status,permission});
         }
@@ -1194,6 +1308,10 @@ async function handleApi(request, env) {
         if(!active)return json({success:false,message:"شرکت‌کننده فعال نیست."},404);
         await env.DB.prepare("INSERT INTO classroom_participant_permissions(room_id,user_id,permission,enabled,updated_by) VALUES(?,?,?,?,?) ON CONFLICT(room_id,user_id,permission) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(room.id,userId,permission,enabled,me.id).run();
         if(permission==="microphone")await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=?").bind(enabled,room.id,userId).run();
+        if(livekitReady(env)){
+          try{await livekitSyncParticipantPermissions(env,classId,room.id,userId);}
+          catch(error){return json({success:false,message:"مجوز رسانه‌ای به‌روزرسانی نشد: "+error.message},502);}
+        }
         return json({success:true,userId,permission,enabled:!!enabled});
       }
       if(action==="board"&&method==="GET"){
