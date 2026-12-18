@@ -7,7 +7,7 @@ node --check public/portal.js
 grep -Fq 'https://meet.jit.si/external_api.js' public/portal.js
 grep -Fq 'new JitsiMeetExternalAPI("meet.jit.si"' public/portal.js
 grep -Fq 'api.addListener("videoConferenceJoined"' public/portal.js
-grep -Fq 'api.dispose()' public/portal.js
+grep -Fq 'jitsiApi.dispose()' public/portal.js
 grep -Fq 'jitsiRoomName:joined.jitsiRoomName' public/portal.js
 grep -Fq 'classroomListRefreshTimer=setInterval(refresh,5000)' public/portal.js
 
