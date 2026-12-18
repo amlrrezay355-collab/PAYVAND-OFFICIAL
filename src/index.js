@@ -386,6 +386,10 @@ async function ensurePlatformTables(env) {
       status TEXT NOT NULL DEFAULT 'live',max_participants INTEGER NOT NULL DEFAULT 30,
       started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,ended_at TEXT
     )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_jitsi_rooms (
+      room_id INTEGER PRIMARY KEY,room_name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
     env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_classroom_one_live_per_class
       ON classroom_rooms(class_id) WHERE status='live'`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_participants (
@@ -1172,7 +1176,13 @@ async function handleApi(request, env) {
         await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
           .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
-        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:25});
+        let jitsiRoom=await env.DB.prepare("SELECT room_name AS roomName FROM classroom_jitsi_rooms WHERE room_id=?").bind(room.id).first();
+        if(!jitsiRoom){
+          const roomName="payvand-"+crypto.randomUUID().replace(/-/g,"");
+          await env.DB.prepare("INSERT OR IGNORE INTO classroom_jitsi_rooms(room_id,room_name) VALUES(?,?)").bind(room.id,roomName).run();
+          jitsiRoom=await env.DB.prepare("SELECT room_name AS roomName FROM classroom_jitsi_rooms WHERE room_id=?").bind(room.id).first();
+        }
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,jitsiRoomName:jitsiRoom?.roomName||null,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:25});
       }
       if(action==="livekit-token"&&method==="POST"){
         if(!livekitReady(env))return json({success:false,code:"LIVEKIT_NOT_CONFIGURED",message:"اتصال امن موتور رسانه‌ای هنوز روی سرور پیوند تنظیم نشده است."},503);
