@@ -1117,6 +1117,7 @@ async function handleApi(request, env) {
       const canSpeak=b.canSpeak===true?1:0;
       const changed=await env.DB.prepare("UPDATE classroom_participants SET can_speak=? WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(canSpeak,room.id,targetId).run();
       if(!changed.meta.changes)return json({success:false,message:"شرکت‌کننده در کلاس فعال نیست."},404);
+      await env.DB.prepare("INSERT INTO classroom_participant_permissions(room_id,user_id,permission,enabled,updated_by) VALUES(?,?,'microphone',?,?) ON CONFLICT(room_id,user_id,permission) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(room.id,targetId,canSpeak,me.id).run();
       if(livekitReady(env)){
         try{await livekitSyncParticipantPermissions(env,classId,room.id,targetId);}
         catch(error){return json({success:false,message:"مجوز رسانه‌ای به‌روزرسانی نشد: "+error.message},502);}
