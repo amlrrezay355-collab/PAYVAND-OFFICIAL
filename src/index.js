@@ -17,7 +17,7 @@ function livekitReady(env){
 }
 function livekitHttpUrl(env){
   const value=String(env.LIVEKIT_URL||"").trim();
-  if(!/^wss?:\/\//i.test(value)&&!/^https?:\/\//i.test(value))throw new Error("LIVEKIT_URL باید آدرس معتبر WebSocket یا HTTPS باشد.");
+  if(!/^wss:\/\//i.test(value))throw new Error("LIVEKIT_URL باید نشانی امن WebSocket و با wss:// شروع شود.");
   return value.replace(/^wss:/i,"https:").replace(/^ws:/i,"http:").replace(/\/+$/,"");
 }
 function livekitB64(value){
