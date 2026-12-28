@@ -306,7 +306,7 @@ async function ensurePlatformTables(env) {
     )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_rooms (
       id INTEGER PRIMARY KEY AUTOINCREMENT,class_id INTEGER NOT NULL,host_id INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'live',max_participants INTEGER NOT NULL DEFAULT 30,
+      status TEXT NOT NULL DEFAULT 'live',max_participants INTEGER NOT NULL DEFAULT 25,
       started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,ended_at TEXT
     )`),
     env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_classroom_one_live_per_class
