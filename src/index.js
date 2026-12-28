@@ -1050,7 +1050,7 @@ async function handleApi(request, env) {
         if(old&&Number(old.hostId)!==Number(me.id))return json({success:false,message:"این کلاس هم‌اکنون توسط دبیر دیگری در حال برگزاری است."},409);
         if(old)return json({success:true,roomId:old.id,hostId:old.hostId,isHost:true,message:"اتاق فعال قبلی بازیابی شد."});
         try{
-          const created=await env.DB.prepare("INSERT INTO classroom_rooms(class_id,host_id,status,max_participants) VALUES(?,?,'live',30)").bind(classId,me.id).run();
+          const created=await env.DB.prepare("INSERT INTO classroom_rooms(class_id,host_id,status,max_participants) VALUES(?,?,'live',25)").bind(classId,me.id).run();
           const roomId=Number(created.meta.last_row_id),now=classroomNow();
           await env.DB.prepare("INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen) VALUES(?,?,?,?,1,?)")
             .bind(roomId,me.id,String(me.full_name||me.username||"دبیر").slice(0,80),"teacher",now).run();
@@ -1074,12 +1074,12 @@ async function handleApi(request, env) {
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const existing=await env.DB.prepare("SELECT user_id FROM classroom_participants WHERE room_id=? AND user_id=? AND left_at IS NULL").bind(room.id,me.id).first();
         const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=?").bind(room.id,cutoff).first();
-        if(!existing&&Number(count?.n||0)>=Math.min(30,Number(room.maxParticipants||30)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۳۰ نفر می‌توانند وارد شوند."},409);
+        if(!existing&&Number(count?.n||0)>=Math.min(25,Number(room.maxParticipants||25)))return json({success:false,message:"ظرفیت کلاس تکمیل است؛ حداکثر ۲۵ نفر می‌توانند وارد شوند."},409);
         const isHost=Number(room.hostId)===Number(me.id),role=isHost?"teacher":(access.manager?"manager":(access.assigned?"teacher":"student")),initialCanSpeak=isHost||access.manager||access.assigned;
         await env.DB.prepare(`INSERT INTO classroom_participants(room_id,user_id,display_name,role,can_speak,last_seen)
           VALUES(?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,last_seen=excluded.last_seen,left_at=NULL`)
           .bind(room.id,me.id,String(me.full_name||me.username||"کاربر پیوند").slice(0,80),role,initialCanSpeak?1:0,now).run();
-        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:30});
+        return json({success:true,roomId:room.id,classId,hostId:room.hostId,isHost,isTeacher:!!access.assigned,isManager:!!access.manager,canSpeak:initialCanSpeak,participantCount:Number(count?.n||0)+(existing?0:1),maxParticipants:25});
       }
       if(action==="ice"&&method==="POST"){
         if(!env.TURNIX_API_TOKEN)return json({success:false,message:"تنظیم امن TURN در سرور انجام نشده است."},503);
@@ -1138,7 +1138,7 @@ async function handleApi(request, env) {
         }
         await env.DB.prepare("UPDATE classroom_participants SET left_at=CURRENT_TIMESTAMP WHERE room_id=? AND left_at IS NULL AND last_seen<? AND user_id<>?").bind(room.id,cutoff,room.hostId).run();
         const rows=await env.DB.prepare("SELECT user_id AS userId,display_name AS displayName,role,can_speak AS canSpeak,last_seen AS lastSeen FROM classroom_participants WHERE room_id=? AND left_at IS NULL AND last_seen>=? ORDER BY CASE WHEN user_id=? THEN 0 ELSE 1 END,joined_at").bind(room.id,cutoff,room.hostId).all();
-        return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:30});
+        return json({success:true,roomId:room.id,hostId:room.hostId,participants:(rows.results||[]).map(p=>({...p,canSpeak:!!p.canSpeak,isHost:Number(p.userId)===Number(room.hostId)})),participantCount:(rows.results||[]).length,maxParticipants:25});
       }
       if(action==="requests"&&method==="POST"){
         const room=await env.DB.prepare("SELECT id,host_id AS hostId FROM classroom_rooms WHERE class_id=? AND status='live' ORDER BY id DESC LIMIT 1").bind(classId).first();
