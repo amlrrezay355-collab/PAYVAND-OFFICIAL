@@ -706,3 +706,11 @@ body:not(.light-mode) .pv-home-news .portal-empty{background:#203650;color:#a7b8
 .pv-manage-name-button:hover{background:var(--pv-panel,#f5f8fc)}
 .pv-user-manage-detail{display:block}
 .pv-manage-name-card[hidden]{display:none!important}
+
+
+/* Mobile-first full-screen sizing for Payvand classrooms */
+.pv-classroom-studio:fullscreen,.pv-classroom-studio:-webkit-full-screen{width:100vw!important;height:100dvh!important;min-height:100dvh!important;max-width:none!important;margin:0!important;border-radius:0!important;overflow:auto!important;padding-bottom:env(safe-area-inset-bottom,0px);background:#0e1a2b!important}
+.pv-classroom-studio:fullscreen .pv-classroom-session-grid,.pv-classroom-studio:-webkit-full-screen .pv-classroom-session-grid{min-height:calc(100dvh - 76px)}
+.pv-classroom-studio.pv-fullscreen-fallback{height:100dvh!important;min-height:100dvh!important;padding-bottom:env(safe-area-inset-bottom,0px)!important;overscroll-behavior:contain}
+.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-session-grid{min-height:calc(100dvh - 76px)}
+@media(max-width:600px){.pv-classroom-studio:fullscreen .pv-classroom-session-head,.pv-classroom-studio:-webkit-full-screen .pv-classroom-session-head,.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-session-head{position:sticky;top:0;z-index:5;padding-top:max(12px,env(safe-area-inset-top,0px))}.pv-classroom-studio:fullscreen .pv-classroom-head-actions,.pv-classroom-studio:-webkit-full-screen .pv-classroom-head-actions,.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-head-actions{width:100%;gap:6px}.pv-classroom-studio:fullscreen .pv-classroom-head-actions>button,.pv-classroom-studio:-webkit-full-screen .pv-classroom-head-actions>button,.pv-classroom-studio.pv-fullscreen-fallback .pv-classroom-head-actions>button{flex:1 1 auto;min-height:40px;padding:8px 9px}.pv-classroom-studio:fullscreen .pv-video-grid,.pv-classroom-studio:-webkit-full-screen .pv-video-grid,.pv-classroom-studio.pv-fullscreen-fallback .pv-video-grid{min-height:260px;grid-template-columns:repeat(2,minmax(0,1fr))}}
