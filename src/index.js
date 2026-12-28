@@ -300,6 +300,10 @@ async function ensurePlatformTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS school_quiz_events(id INTEGER PRIMARY KEY AUTOINCREMENT,quiz_id INTEGER NOT NULL,user_id INTEGER NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS support_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,subject TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id INTEGER NOT NULL,sender_id INTEGER NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_spaces (
+      class_id INTEGER PRIMARY KEY,room_key TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS classroom_rooms (
       id INTEGER PRIMARY KEY AUTOINCREMENT,class_id INTEGER NOT NULL,host_id INTEGER NOT NULL,
       status TEXT NOT NULL DEFAULT 'live',max_participants INTEGER NOT NULL DEFAULT 30,
@@ -1008,12 +1012,14 @@ async function handleApi(request, env) {
       const manager=isPlatformManager(me),assigned=Number(cls.teacherId)===Number(me.id)||!!(await env.DB.prepare("SELECT 1 FROM class_teachers WHERE class_id=? AND teacher_id=?").bind(classId,me.id).first());
       const member=!!(await env.DB.prepare("SELECT 1 FROM platform_class_members WHERE class_id=? AND user_id=?").bind(classId,me.id).first());
       if(!manager&&!assigned&&!member)return {error:403,message:"فقط اعضای همان کلاس می‌توانند وارد اتاق شوند."};
+      await env.DB.prepare("INSERT OR IGNORE INTO classroom_spaces(class_id,room_key) VALUES(?,?)").bind(classId,"payvand-class-"+classId).run();
       return {cls,manager,assigned,member,canHost:manager||assigned};
     };
     const classroomNow=()=>new Date().toISOString();
     const classroomCutoff=seconds=>new Date(Date.now()-seconds*1000).toISOString();
 
     if(path==="/api/platform/classrooms"&&method==="GET"){
+      await env.DB.prepare("INSERT OR IGNORE INTO classroom_spaces(class_id,room_key) SELECT id,'payvand-class-'||id FROM school_classes").run();
       const cutoff=classroomCutoff(40);
       const rows=await env.DB.prepare(`SELECT r.id AS roomId,r.class_id AS classId,r.host_id AS hostId,
         r.started_at AS startedAt,r.max_participants AS maxParticipants,c.name AS className,
